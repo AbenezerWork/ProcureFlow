@@ -23,6 +23,9 @@ type fakeRepository struct {
 	updateMembershipRoleFn   func(context.Context, uuid.UUID, uuid.UUID, domainorganization.MembershipRole) (domainorganization.Membership, error)
 	updateMembershipStatusFn func(context.Context, uuid.UUID, uuid.UUID, domainorganization.MembershipStatus) (domainorganization.Membership, error)
 	listUserOrgsFn           func(context.Context, uuid.UUID) ([]domainorganization.UserOrganization, error)
+	createInvitationFn       func(context.Context, CreateInvitationParams) (Invitation, error)
+	listInvitationsFn        func(context.Context, string) ([]Invitation, error)
+	acceptInvitationFn       func(context.Context, AcceptInvitationParams) (domainorganization.Membership, error)
 	createActivityLogFn      func(context.Context, CreateActivityLogParams) (domainactivitylog.Entry, error)
 }
 
@@ -60,6 +63,34 @@ func (f fakeRepository) UpdateMembershipStatus(ctx context.Context, organization
 
 func (f fakeRepository) ListUserOrganizations(ctx context.Context, userID uuid.UUID) ([]domainorganization.UserOrganization, error) {
 	return f.listUserOrgsFn(ctx, userID)
+}
+
+func (f fakeRepository) CreateInvitation(ctx context.Context, params CreateInvitationParams) (Invitation, error) {
+	if f.createInvitationFn == nil {
+		return Invitation{
+			ID:              uuid.New(),
+			OrganizationID:  params.OrganizationID,
+			Email:           params.Email,
+			Role:            params.Role,
+			Status:          "pending",
+			InvitedByUserID: params.InvitedByUserID,
+		}, nil
+	}
+	return f.createInvitationFn(ctx, params)
+}
+
+func (f fakeRepository) ListInvitationsForEmail(ctx context.Context, email string) ([]Invitation, error) {
+	if f.listInvitationsFn == nil {
+		return nil, errors.New("unexpected ListInvitationsForEmail call")
+	}
+	return f.listInvitationsFn(ctx, email)
+}
+
+func (f fakeRepository) AcceptInvitation(ctx context.Context, params AcceptInvitationParams) (domainorganization.Membership, error) {
+	if f.acceptInvitationFn == nil {
+		return domainorganization.Membership{}, errors.New("unexpected AcceptInvitation call")
+	}
+	return f.acceptInvitationFn(ctx, params)
 }
 
 func (f fakeRepository) CreateActivityLog(ctx context.Context, params CreateActivityLogParams) (domainactivitylog.Entry, error) {
@@ -297,15 +328,6 @@ func TestServiceAddMembershipByEmail(t *testing.T) {
 	now := time.Now().UTC()
 	orgID := uuid.New()
 	managerID := uuid.New()
-	memberID := uuid.New()
-	member := domainidentity.User{
-		ID:        memberID,
-		Email:     "member@example.com",
-		FullName:  "Member User",
-		IsActive:  true,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
 
 	repo := fakeRepository{
 		getOrganizationFn: func(_ context.Context, _ uuid.UUID) (domainorganization.Organization, error) {
@@ -325,37 +347,23 @@ func TestServiceAddMembershipByEmail(t *testing.T) {
 				UpdatedAt:       now,
 			}, nil
 		},
-		createMembershipFn: func(_ context.Context, params CreateMembershipParams) (domainorganization.Membership, error) {
-			if params.UserID != memberID {
-				t.Fatalf("unexpected user id: %s", params.UserID)
-			}
-			if params.Status != domainorganization.MembershipStatusInvited {
-				t.Fatalf("unexpected status: %s", params.Status)
+		createInvitationFn: func(_ context.Context, params CreateInvitationParams) (Invitation, error) {
+			if params.Email != "member@example.com" {
+				t.Fatalf("unexpected email: %s", params.Email)
 			}
 
-			return domainorganization.Membership{
+			return Invitation{
 				ID:              uuid.New(),
 				OrganizationID:  params.OrganizationID,
-				UserID:          params.UserID,
+				Email:           params.Email,
 				Role:            params.Role,
-				Status:          params.Status,
-				CreatedByUserID: params.CreatedByUserID,
-				InvitedAt:       now,
-				CreatedAt:       now,
-				UpdatedAt:       now,
+				Status:          "pending",
+				InvitedByUserID: params.InvitedByUserID,
 			}, nil
 		},
 	}
 
-	service := NewService(repo, passthroughTx(repo), fakeUserDirectory{
-		getUserByEmailFn: func(_ context.Context, email string) (domainidentity.User, error) {
-			if email != "member@example.com" {
-				t.Fatalf("unexpected email: %s", email)
-			}
-
-			return member, nil
-		},
-	})
+	service := NewService(repo, passthroughTx(repo), fakeUserDirectory{})
 
 	created, err := service.AddMembership(context.Background(), AddMembershipInput{
 		OrganizationID: orgID,
@@ -367,8 +375,8 @@ func TestServiceAddMembershipByEmail(t *testing.T) {
 		t.Fatalf("add membership returned error: %v", err)
 	}
 
-	if created.User.ID != memberID {
-		t.Fatalf("expected member %s, got %s", memberID, created.User.ID)
+	if created.User.Email != "member@example.com" {
+		t.Fatalf("expected invitation email member@example.com, got %s", created.User.Email)
 	}
 }
 
@@ -414,10 +422,128 @@ func TestServiceAddMembershipRejectsAdminCreatingOwner(t *testing.T) {
 		CurrentUser:    managerID,
 		UserID:         &targetID,
 		Role:           domainorganization.MembershipRoleOwner,
-		Status:         domainorganization.MembershipStatusActive,
 	})
-	if !errors.Is(err, ErrForbiddenOrganization) {
-		t.Fatalf("expected forbidden error, got %v", err)
+	if !errors.Is(err, ErrOwnerMembershipImmutable) {
+		t.Fatalf("expected owner immutable error, got %v", err)
+	}
+}
+
+func TestServiceListInvitationsForCurrentUserEmail(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().UTC()
+	userID := uuid.New()
+	orgID := uuid.New()
+	invitationID := uuid.New()
+
+	repo := fakeRepository{
+		listInvitationsFn: func(_ context.Context, email string) ([]Invitation, error) {
+			if email != "member@example.com" {
+				t.Fatalf("expected normalized email, got %s", email)
+			}
+
+			return []Invitation{{
+				ID:               invitationID,
+				OrganizationID:   orgID,
+				OrganizationName: "Acme",
+				Email:            email,
+				Role:             domainorganization.MembershipRoleViewer,
+				Status:           "pending",
+				InvitedByUserID:  uuid.New(),
+				ExpiresAt:        now.Add(14 * 24 * time.Hour).Format(time.RFC3339),
+				CreatedAt:        now.Format(time.RFC3339),
+			}}, nil
+		},
+	}
+
+	service := NewService(repo, passthroughTx(repo), fakeUserDirectory{
+		getUserByIDFn: func(_ context.Context, id uuid.UUID) (domainidentity.User, error) {
+			if id != userID {
+				t.Fatalf("unexpected user ID: %s", id)
+			}
+			return domainidentity.User{ID: id, Email: " Member@Example.com ", FullName: "Member", IsActive: true, CreatedAt: now, UpdatedAt: now}, nil
+		},
+	})
+
+	invitations, err := service.ListInvitations(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("list invitations returned error: %v", err)
+	}
+
+	if len(invitations) != 1 || invitations[0].ID != invitationID {
+		t.Fatalf("expected invitation %s, got %#v", invitationID, invitations)
+	}
+}
+
+func TestServiceAcceptInvitation(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().UTC()
+	userID := uuid.New()
+	orgID := uuid.New()
+	invitationID := uuid.New()
+	membershipID := uuid.New()
+	loggedAcceptance := false
+
+	repo := fakeRepository{
+		acceptInvitationFn: func(_ context.Context, params AcceptInvitationParams) (domainorganization.Membership, error) {
+			if params.InvitationID != invitationID {
+				t.Fatalf("unexpected invitation ID: %s", params.InvitationID)
+			}
+			if params.UserID != userID {
+				t.Fatalf("unexpected user ID: %s", params.UserID)
+			}
+			if params.Email != "member@example.com" {
+				t.Fatalf("expected normalized email, got %s", params.Email)
+			}
+
+			return domainorganization.Membership{
+				ID:              membershipID,
+				OrganizationID:  orgID,
+				UserID:          userID,
+				Role:            domainorganization.MembershipRoleApprover,
+				Status:          domainorganization.MembershipStatusActive,
+				CreatedByUserID: userID,
+				InvitedAt:       now,
+				ActivatedAt:     &now,
+				CreatedAt:       now,
+				UpdatedAt:       now,
+			}, nil
+		},
+		createActivityLogFn: func(_ context.Context, params CreateActivityLogParams) (domainactivitylog.Entry, error) {
+			if params.OrganizationID != orgID || params.EntityID != membershipID {
+				t.Fatalf("unexpected activity log target: %#v", params)
+			}
+			if params.Action != domainactivitylog.ActionMembershipUpdated {
+				t.Fatalf("unexpected activity action: %s", params.Action)
+			}
+			loggedAcceptance = true
+			return domainactivitylog.Entry{EntityID: params.EntityID, Action: params.Action}, nil
+		},
+	}
+
+	service := NewService(repo, passthroughTx(repo), fakeUserDirectory{
+		getUserByIDFn: func(_ context.Context, id uuid.UUID) (domainidentity.User, error) {
+			if id != userID {
+				t.Fatalf("unexpected user ID: %s", id)
+			}
+			return domainidentity.User{ID: id, Email: " Member@Example.com ", FullName: "Member", IsActive: true, CreatedAt: now, UpdatedAt: now}, nil
+		},
+	})
+
+	member, err := service.AcceptInvitation(context.Background(), invitationID, userID)
+	if err != nil {
+		t.Fatalf("accept invitation returned error: %v", err)
+	}
+
+	if member.Membership.ID != membershipID || member.Membership.Status != domainorganization.MembershipStatusActive {
+		t.Fatalf("unexpected accepted membership: %#v", member.Membership)
+	}
+	if member.User.ID != userID {
+		t.Fatalf("expected returned user %s, got %s", userID, member.User.ID)
+	}
+	if !loggedAcceptance {
+		t.Fatalf("expected acceptance activity log")
 	}
 }
 

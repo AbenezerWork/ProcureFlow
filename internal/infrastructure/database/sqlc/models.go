@@ -102,6 +102,49 @@ func (ns NullMembershipStatus) Value() (driver.Value, error) {
 	return string(ns.MembershipStatus), nil
 }
 
+type OrganizationInvitationStatus string
+
+const (
+	OrganizationInvitationStatusPending  OrganizationInvitationStatus = "pending"
+	OrganizationInvitationStatusAccepted OrganizationInvitationStatus = "accepted"
+	OrganizationInvitationStatusRevoked  OrganizationInvitationStatus = "revoked"
+)
+
+func (e *OrganizationInvitationStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = OrganizationInvitationStatus(s)
+	case string:
+		*e = OrganizationInvitationStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for OrganizationInvitationStatus: %T", src)
+	}
+	return nil
+}
+
+type NullOrganizationInvitationStatus struct {
+	OrganizationInvitationStatus OrganizationInvitationStatus `json:"organization_invitation_status"`
+	Valid                        bool                         `json:"valid"` // Valid is true if OrganizationInvitationStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullOrganizationInvitationStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.OrganizationInvitationStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.OrganizationInvitationStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullOrganizationInvitationStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.OrganizationInvitationStatus), nil
+}
+
 type ProcurementRequestStatus string
 
 const (
@@ -298,6 +341,21 @@ type Organization struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
 	ArchivedAt      pgtype.Timestamptz `json:"archived_at"`
+}
+
+type OrganizationInvitation struct {
+	ID               uuid.UUID                    `json:"id"`
+	OrganizationID   uuid.UUID                    `json:"organization_id"`
+	Email            string                       `json:"email"`
+	Role             MembershipRole               `json:"role"`
+	Status           OrganizationInvitationStatus `json:"status"`
+	InvitedByUserID  uuid.UUID                    `json:"invited_by_user_id"`
+	AcceptedByUserID *uuid.UUID                   `json:"accepted_by_user_id"`
+	AcceptedAt       pgtype.Timestamptz           `json:"accepted_at"`
+	RevokedAt        pgtype.Timestamptz           `json:"revoked_at"`
+	ExpiresAt        pgtype.Timestamptz           `json:"expires_at"`
+	CreatedAt        pgtype.Timestamptz           `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz           `json:"updated_at"`
 }
 
 type OrganizationMembership struct {

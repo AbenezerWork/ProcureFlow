@@ -5,6 +5,7 @@ import type {
   Health,
   ID,
   OrganizationMember,
+  OrganizationInvitation,
   Organization,
   ProcurementItem,
   ProcurementRequest,
@@ -207,6 +208,17 @@ export const api = {
         body: input,
       },
     );
+  },
+
+  listInvitations(token: string) {
+    return request<ApiList<OrganizationInvitation, "invitations">>("/api/v1/invitations", { token });
+  },
+
+  acceptInvitation(token: string, invitationId: ID) {
+    return request<OrganizationMember>(`/api/v1/invitations/${invitationId}/accept`, {
+      method: "POST",
+      token,
+    });
   },
 
   createVendor(token: string, tenantId: ID, input: Record<string, string>) {

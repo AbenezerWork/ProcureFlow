@@ -99,7 +99,7 @@ Known Phase 1 gaps:
 
 ## Running with Docker
 
-The repository includes a multi-stage `Dockerfile` for the API and migration binaries, plus a `compose.yaml` stack that starts PostgreSQL, runs migrations, and then starts the API.
+The repository includes a multi-stage `Dockerfile` for the API and migration binaries, plus a `compose.yaml` stack that starts PostgreSQL, runs migrations, seeds deterministic demo data, and then starts the API.
 
 ```bash
 docker compose up --build
@@ -191,15 +191,15 @@ With Docker Compose:
 docker compose run --rm migrate up -seed-demo
 ```
 
-The seed is idempotent and only manages records with the fixed demo IDs and `demo.*@procureflow.test` accounts. It creates:
+The Docker Compose migration service runs this seed automatically. The seed is idempotent and only manages records with the fixed demo IDs and `demo.*@procureflow.test` accounts. It creates:
 
 - organization: `ProcureFlow Demo Organization`
 - tenant ID: `10000000-0000-4000-8000-000000000001`
 - password for all demo users: `DemoPass123!`
-- active role users: `demo.owner@procureflow.test`, `demo.admin@procureflow.test`, `demo.requester@procureflow.test`, `demo.approver@procureflow.test`, `demo.procurement@procureflow.test`, `demo.viewer@procureflow.test`
+- active role users: `demo.owner@procureflow.test`, `demo.admin@procureflow.test`, `demo.requester@procureflow.test`, `demo.approver@procureflow.test`, `demo.procurement@procureflow.test`, `demo.viewer@procureflow.test`, `demo.finance.approver@procureflow.test`, `demo.it.requester@procureflow.test`, `demo.facilities.requester@procureflow.test`, `demo.auditor@procureflow.test`
 - membership-status users: `demo.invited@procureflow.test`, `demo.suspended@procureflow.test`, `demo.removed@procureflow.test`
 
-The demo organization includes active and archived vendors, procurement requests across every request status, RFQs across every RFQ status, quotations across every quotation status, one award, and activity-log entries for timeline validation.
+The demo organization includes active and archived vendors, multiple requesters and approvers, procurement requests across every request status, RFQs across every RFQ status, quotations across every quotation status, one completed award, one evaluated laptop RFQ that is ready to award manually, and activity-log entries for timeline validation.
 
 ## Integration tests
 

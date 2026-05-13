@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
+import { useOrganization } from "@/features/organizations/organization-context";
 import { api } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/Button";
 import { DataTable } from "@/shared/components/ui/DataTable";
@@ -8,30 +9,39 @@ import { Notice } from "@/shared/components/ui/Notice";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { formString } from "@/shared/lib/form";
-import { formatDateTime } from "@/shared/lib/format";
-import type { Award, Quotation } from "@/shared/types/api";
+import { formatAmount, formatDateTime } from "@/shared/lib/format";
+import { canManageProcurement } from "@/shared/lib/permissions";
+import type { Award, QuotationComparisonSummary } from "@/shared/types/api";
 
 export function AwardDetailPage() {
   const { rfqId = "" } = useParams();
   const tenant = useTenantParams();
+  const { activeOrganization } = useOrganization();
+  const canManage = canManageProcurement(activeOrganization?.role);
   const [award, setAward] = useState<Award | null>(null);
-  const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [quotations, setQuotations] = useState<QuotationComparisonSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!tenant || !rfqId) return;
+    if (!canManage || !tenant || !rfqId) return;
     setError(null);
     try {
-      const [awardResult, quotationResult] = await Promise.allSettled([
+      const [awardResult, comparisonResult] = await Promise.allSettled([
         api.getAward(tenant.token, tenant.tenantId, rfqId),
-        api.listQuotations(tenant.token, tenant.tenantId, rfqId),
+        api.compareRFQQuotations(tenant.token, tenant.tenantId, rfqId),
       ]);
       if (awardResult.status === "fulfilled") setAward(awardResult.value);
-      if (quotationResult.status === "fulfilled") setQuotations(quotationResult.value.quotations);
+      if (comparisonResult.status === "fulfilled") {
+        setQuotations(
+          [...comparisonResult.value.quotations].sort(
+            (left, right) => Number(left.total_amount) - Number(right.total_amount),
+          ),
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load award");
     }
-  }, [rfqId, tenant]);
+  }, [canManage, rfqId, tenant]);
 
   useEffect(() => {
     void load();
@@ -39,7 +49,7 @@ export function AwardDetailPage() {
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenant) return;
+    if (!canManage || !tenant) return;
     const formData = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -62,9 +72,14 @@ export function AwardDetailPage() {
         title="RFQ award"
         description={award ? `Awarded ${formatDateTime(award.awarded_at)}` : "Create or review the award decision for this RFQ."}
       />
+      {!canManage ? (
+        <Notice title="Awards unavailable" tone="danger">
+          Your current organization role cannot create or review awards.
+        </Notice>
+      ) : null}
       {error ? <Notice title="Award action failed" tone="danger">{error}</Notice> : null}
 
-      {award ? (
+      {canManage && award ? (
         <section className="panel detail-list">
           <div className="panel-heading">
             <h2>Award record</h2>
@@ -75,7 +90,7 @@ export function AwardDetailPage() {
             <div><dt>Awarded at</dt><dd>{formatDateTime(award.awarded_at)}</dd></div>
           </dl>
         </section>
-      ) : (
+      ) : canManage ? (
         <form className="panel form-stack" onSubmit={handleCreate}>
           <div className="panel-heading">
             <h2>Create award</h2>
@@ -84,9 +99,9 @@ export function AwardDetailPage() {
             <span>Submitted quotation</span>
             <select name="quotation_id" required>
               <option value="">Select quotation</option>
-              {quotations.filter((quotation) => quotation.status === "submitted").map((quotation) => (
-                <option key={quotation.id} value={quotation.id}>
-                  {quotation.vendor_name ?? quotation.id}
+              {quotations.map((quotation) => (
+                <option key={quotation.quotation_id} value={quotation.quotation_id}>
+                  {quotation.vendor_name} · {formatAmount(quotation.total_amount, quotation.currency_code)}
                 </option>
               ))}
             </select>
@@ -97,23 +112,25 @@ export function AwardDetailPage() {
           </label>
           <Button type="submit">Create award</Button>
         </form>
-      )}
+      ) : null}
 
-      <section className="panel">
+      {canManage ? <section className="panel">
         <div className="panel-heading">
           <h2>Eligible quotations</h2>
         </div>
         <DataTable
-          rows={quotations.filter((quotation) => quotation.status === "submitted")}
-          getRowKey={(row) => row.id}
+          rows={quotations}
+          getRowKey={(row) => row.quotation_id}
           emptyLabel="No submitted quotations are available."
           columns={[
-            { key: "vendor", header: "Vendor", render: (row) => row.vendor_name ?? "Not set" },
+            { key: "rank", header: "Rank", render: (row) => `#${quotations.findIndex((quotation) => quotation.quotation_id === row.quotation_id) + 1}` },
+            { key: "vendor", header: "Vendor", render: (row) => row.vendor_name },
+            { key: "total", header: "Total", render: (row) => formatAmount(row.total_amount, row.currency_code) },
             { key: "currency", header: "Currency", render: (row) => row.currency_code },
             { key: "lead", header: "Lead time", render: (row) => row.lead_time_days ?? "Not set" },
           ]}
         />
-      </section>
+      </section> : null}
     </>
   );
 }

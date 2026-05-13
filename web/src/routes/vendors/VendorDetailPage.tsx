@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
+import { useOrganization } from "@/features/organizations/organization-context";
 import { api } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/Button";
 import { Notice } from "@/shared/components/ui/Notice";
@@ -9,12 +10,14 @@ import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { compactRecord, formString } from "@/shared/lib/form";
 import { formatDateTime } from "@/shared/lib/format";
+import { canManageProcurement } from "@/shared/lib/permissions";
 import type { Vendor } from "@/shared/types/api";
 import { VendorForm } from "@/routes/vendors/NewVendorPage";
 
 export function VendorDetailPage() {
   const { vendorId = "" } = useParams();
   const tenant = useTenantParams();
+  const { activeOrganization } = useOrganization();
   const [vendor, setVendor] = useState<Vendor | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,7 +37,7 @@ export function VendorDetailPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenant || !vendor) return;
+    if (!tenant || !vendor || !canManageProcurement(activeOrganization?.role)) return;
     const formData = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -60,7 +63,7 @@ export function VendorDetailPage() {
   }
 
   async function archive() {
-    if (!tenant || !vendor) return;
+    if (!tenant || !vendor || !canManageProcurement(activeOrganization?.role)) return;
     setError(null);
     try {
       setVendor(await api.archiveVendor(tenant.token, tenant.tenantId, vendor.id));
@@ -78,6 +81,8 @@ export function VendorDetailPage() {
     );
   }
 
+  const canManage = canManageProcurement(activeOrganization?.role);
+
   return (
     <>
       <PageHeader
@@ -89,16 +94,26 @@ export function VendorDetailPage() {
       {error ? <Notice title="Vendor action failed" tone="danger">{error}</Notice> : null}
       <section className="content-grid">
         <div className="span-8">
-          <VendorForm onSubmit={handleSubmit} submitLabel="Save vendor" defaults={vendor} />
+          {canManage ? <VendorForm onSubmit={handleSubmit} submitLabel="Save vendor" defaults={vendor} /> : (
+            <div className="panel detail-list">
+              <div className="panel-heading"><h2>Vendor details</h2></div>
+              <dl>
+                <div><dt>Name</dt><dd>{vendor.name}</dd></div>
+                <div><dt>Contact</dt><dd>{vendor.contact_name ?? "Not set"}</dd></div>
+                <div><dt>Email</dt><dd>{vendor.email ?? "Not set"}</dd></div>
+                <div><dt>Status</dt><dd>{vendor.status}</dd></div>
+              </dl>
+            </div>
+          )}
         </div>
-        <div className="panel form-stack span-4">
+        {canManage ? <div className="panel form-stack span-4">
           <div className="panel-heading">
             <h2>Vendor actions</h2>
           </div>
           <Button variant="danger" onClick={() => void archive()}>
             Archive vendor
           </Button>
-        </div>
+        </div> : null}
       </section>
     </>
   );

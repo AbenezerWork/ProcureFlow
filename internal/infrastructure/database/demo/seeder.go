@@ -40,7 +40,7 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) (Result, error) {
 	committed = true
 	return Result{
 		OrganizationID: "10000000-0000-4000-8000-000000000001",
-		UserCount:      10,
+		UserCount:      14,
 	}, nil
 }
 
@@ -56,7 +56,11 @@ WITH demo_users(id, email, full_name, is_active) AS (
         ('20000000-0000-4000-8000-000000000007'::uuid, 'demo.invited@procureflow.test', 'Imani Invited', true),
         ('20000000-0000-4000-8000-000000000008'::uuid, 'demo.suspended@procureflow.test', 'Sam Suspended', true),
         ('20000000-0000-4000-8000-000000000009'::uuid, 'demo.removed@procureflow.test', 'Riley Removed', true),
-        ('20000000-0000-4000-8000-000000000010'::uuid, 'demo.inactive@procureflow.test', 'Ines Inactive', false)
+        ('20000000-0000-4000-8000-000000000010'::uuid, 'demo.inactive@procureflow.test', 'Ines Inactive', false),
+        ('20000000-0000-4000-8000-000000000011'::uuid, 'demo.finance.approver@procureflow.test', 'Clara Finance Approver', true),
+        ('20000000-0000-4000-8000-000000000012'::uuid, 'demo.it.requester@procureflow.test', 'Noah IT Requester', true),
+        ('20000000-0000-4000-8000-000000000013'::uuid, 'demo.facilities.requester@procureflow.test', 'Marta Facilities Requester', true),
+        ('20000000-0000-4000-8000-000000000014'::uuid, 'demo.auditor@procureflow.test', 'Ana Auditor', true)
 )
 INSERT INTO users (id, email, password_hash, full_name, is_active, created_at, updated_at)
 SELECT id, email, '` + demoPasswordHash + `', full_name, is_active, now(), now()
@@ -94,7 +98,11 @@ WITH demo_memberships(id, user_id, role, status, activated_at, suspended_at, rem
         ('21000000-0000-4000-8000-000000000006'::uuid, '20000000-0000-4000-8000-000000000006'::uuid, 'viewer'::membership_role, 'active'::membership_status, now() - interval '25 days', NULL, NULL),
         ('21000000-0000-4000-8000-000000000007'::uuid, '20000000-0000-4000-8000-000000000007'::uuid, 'viewer'::membership_role, 'invited'::membership_status, NULL, NULL, NULL),
         ('21000000-0000-4000-8000-000000000008'::uuid, '20000000-0000-4000-8000-000000000008'::uuid, 'requester'::membership_role, 'suspended'::membership_status, now() - interval '24 days', now() - interval '2 days', NULL),
-        ('21000000-0000-4000-8000-000000000009'::uuid, '20000000-0000-4000-8000-000000000009'::uuid, 'approver'::membership_role, 'removed'::membership_status, now() - interval '23 days', NULL, now() - interval '1 day')
+        ('21000000-0000-4000-8000-000000000009'::uuid, '20000000-0000-4000-8000-000000000009'::uuid, 'approver'::membership_role, 'removed'::membership_status, now() - interval '23 days', NULL, now() - interval '1 day'),
+        ('21000000-0000-4000-8000-000000000010'::uuid, '20000000-0000-4000-8000-000000000011'::uuid, 'approver'::membership_role, 'active'::membership_status, now() - interval '22 days', NULL, NULL),
+        ('21000000-0000-4000-8000-000000000011'::uuid, '20000000-0000-4000-8000-000000000012'::uuid, 'requester'::membership_role, 'active'::membership_status, now() - interval '21 days', NULL, NULL),
+        ('21000000-0000-4000-8000-000000000012'::uuid, '20000000-0000-4000-8000-000000000013'::uuid, 'requester'::membership_role, 'active'::membership_status, now() - interval '20 days', NULL, NULL),
+        ('21000000-0000-4000-8000-000000000013'::uuid, '20000000-0000-4000-8000-000000000014'::uuid, 'viewer'::membership_role, 'active'::membership_status, now() - interval '19 days', NULL, NULL)
 )
 INSERT INTO organization_memberships (
     id, organization_id, user_id, role, status, created_by_user_id,
@@ -126,7 +134,10 @@ WITH demo_vendors(id, name, legal_name, contact_name, email, phone, tax_identifi
     VALUES
         ('30000000-0000-4000-8000-000000000001'::uuid, 'Blue Nile Office Supply', 'Blue Nile Office Supply PLC', 'Hana Bekele', 'sales@bluenile-demo.test', '+251911000001', 'TIN-BNOS-001', 'Addis Ababa', 'ET', 'Preferred stationery and furniture vendor.', 'active'::vendor_status, NULL::timestamptz),
         ('30000000-0000-4000-8000-000000000002'::uuid, 'Sheger Technology', 'Sheger Technology Share Company', 'Mikael Tadesse', 'quotes@shegertech-demo.test', '+251911000002', 'TIN-SHEG-002', 'Addis Ababa', 'ET', 'IT equipment and accessories.', 'active'::vendor_status, NULL),
-        ('30000000-0000-4000-8000-000000000003'::uuid, 'Rift Logistics', 'Rift Logistics LLC', 'Liya Ahmed', 'ops@riftlogistics-demo.test', '+251911000003', 'TIN-RIFT-003', 'Adama', 'ET', 'Logistics vendor retained for validation.', 'archived'::vendor_status, now() - interval '5 days')
+        ('30000000-0000-4000-8000-000000000003'::uuid, 'Rift Logistics', 'Rift Logistics LLC', 'Liya Ahmed', 'ops@riftlogistics-demo.test', '+251911000003', 'TIN-RIFT-003', 'Adama', 'ET', 'Logistics vendor retained for validation.', 'archived'::vendor_status, now() - interval '5 days'),
+        ('30000000-0000-4000-8000-000000000004'::uuid, 'Addis Workspace Furniture', 'Addis Workspace Furniture PLC', 'Dawit Alemu', 'tenders@addisworkspace-demo.test', '+251911000004', 'TIN-AWF-004', 'Addis Ababa', 'ET', 'Competing furniture supplier for RFQ comparison.', 'active'::vendor_status, NULL),
+        ('30000000-0000-4000-8000-000000000005'::uuid, 'CloudCore Systems', 'CloudCore Systems Ltd', 'Sara Tesfaye', 'bids@cloudcore-demo.test', '+251911000005', 'TIN-CCS-005', 'Addis Ababa', 'ET', 'Network, laptop, and cloud infrastructure vendor.', 'active'::vendor_status, NULL),
+        ('30000000-0000-4000-8000-000000000006'::uuid, 'Green Janitorial Services', 'Green Janitorial Services PLC', 'Yonatan Gebre', 'contact@greenjanitorial-demo.test', '+251911000006', 'TIN-GJS-006', 'Bishoftu', 'ET', 'Facilities services vendor for operational testing.', 'active'::vendor_status, NULL)
 )
 INSERT INTO vendors (
     id, organization_id, name, legal_name, contact_name, email, phone,
@@ -174,7 +185,10 @@ WITH demo_requests(id, requester_user_id, title, description, justification, sta
         ('40000000-0000-4000-8000-000000000002'::uuid, '20000000-0000-4000-8000-000000000003'::uuid, 'Submitted monitor request', 'Pending approval for monitor replacements.', 'Customer support team needs dual monitors.', 'submitted'::procurement_request_status, now() - interval '3 days', '20000000-0000-4000-8000-000000000003'::uuid, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1800.00),
         ('40000000-0000-4000-8000-000000000003'::uuid, '20000000-0000-4000-8000-000000000003'::uuid, 'Approved office chair request', 'Approved request used for RFQ validation.', 'Replace worn chairs in the operations area.', 'approved'::procurement_request_status, now() - interval '12 days', '20000000-0000-4000-8000-000000000003'::uuid, now() - interval '11 days', '20000000-0000-4000-8000-000000000004'::uuid, NULL, NULL, 'Approved for sourcing.', NULL, NULL, 9500.00),
         ('40000000-0000-4000-8000-000000000004'::uuid, '20000000-0000-4000-8000-000000000003'::uuid, 'Rejected tablet request', 'Rejected because shared tablets are available.', 'Field team requested spare tablets.', 'rejected'::procurement_request_status, now() - interval '10 days', '20000000-0000-4000-8000-000000000003'::uuid, NULL, NULL, now() - interval '9 days', '20000000-0000-4000-8000-000000000004'::uuid, 'Use existing inventory first.', NULL, NULL, 2400.00),
-        ('40000000-0000-4000-8000-000000000005'::uuid, '20000000-0000-4000-8000-000000000003'::uuid, 'Cancelled printer request', 'Cancelled after budget reprioritization.', 'Finance office requested a printer.', 'cancelled'::procurement_request_status, now() - interval '8 days', '20000000-0000-4000-8000-000000000003'::uuid, NULL, NULL, NULL, NULL, 'Cancelled by requester.', now() - interval '7 days', '20000000-0000-4000-8000-000000000003'::uuid, 600.00)
+        ('40000000-0000-4000-8000-000000000005'::uuid, '20000000-0000-4000-8000-000000000003'::uuid, 'Cancelled printer request', 'Cancelled after budget reprioritization.', 'Finance office requested a printer.', 'cancelled'::procurement_request_status, now() - interval '8 days', '20000000-0000-4000-8000-000000000003'::uuid, NULL, NULL, NULL, NULL, 'Cancelled by requester.', now() - interval '7 days', '20000000-0000-4000-8000-000000000003'::uuid, 600.00),
+        ('40000000-0000-4000-8000-000000000006'::uuid, '20000000-0000-4000-8000-000000000012'::uuid, 'Submitted network upgrade request', 'Pending finance approval for branch network refresh.', 'Branch routers and switches are reaching end of support.', 'submitted'::procurement_request_status, now() - interval '1 day', '20000000-0000-4000-8000-000000000012'::uuid, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 12500.00),
+        ('40000000-0000-4000-8000-000000000007'::uuid, '20000000-0000-4000-8000-000000000012'::uuid, 'Approved engineering laptop refresh', 'Approved purchase for engineering onboarding.', 'New backend and frontend hires need secure workstations.', 'approved'::procurement_request_status, now() - interval '18 days', '20000000-0000-4000-8000-000000000012'::uuid, now() - interval '17 days', '20000000-0000-4000-8000-000000000011'::uuid, NULL, NULL, 'Approved within quarterly equipment budget.', NULL, NULL, 7200.00),
+        ('40000000-0000-4000-8000-000000000008'::uuid, '20000000-0000-4000-8000-000000000013'::uuid, 'Draft facilities signage request', 'Facilities team is drafting office signage needs.', 'Reception and wayfinding signs need replacement.', 'draft'::procurement_request_status, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1100.00)
 )
 INSERT INTO procurement_requests (
     id, organization_id, requester_user_id, title, description, justification,
@@ -228,7 +242,13 @@ WITH demo_request_items(id, procurement_request_id, line_number, item_name, desc
         ('41000000-0000-4000-8000-000000000003'::uuid, '40000000-0000-4000-8000-000000000003'::uuid, 1, 'Ergonomic chair', 'Adjustable office chair.', 10.00, 'pcs', 850.00),
         ('41000000-0000-4000-8000-000000000004'::uuid, '40000000-0000-4000-8000-000000000003'::uuid, 2, 'Chair mat', 'Floor protection mat.', 10.00, 'pcs', 100.00),
         ('41000000-0000-4000-8000-000000000005'::uuid, '40000000-0000-4000-8000-000000000004'::uuid, 1, 'Field tablet', 'Rugged tablet.', 4.00, 'pcs', 600.00),
-        ('41000000-0000-4000-8000-000000000006'::uuid, '40000000-0000-4000-8000-000000000005'::uuid, 1, 'Office printer', 'Shared workgroup printer.', 1.00, 'pcs', 600.00)
+        ('41000000-0000-4000-8000-000000000006'::uuid, '40000000-0000-4000-8000-000000000005'::uuid, 1, 'Office printer', 'Shared workgroup printer.', 1.00, 'pcs', 600.00),
+        ('41000000-0000-4000-8000-000000000007'::uuid, '40000000-0000-4000-8000-000000000006'::uuid, 1, 'Branch router', 'Business-grade router with support contract.', 2.00, 'pcs', 1800.00),
+        ('41000000-0000-4000-8000-000000000008'::uuid, '40000000-0000-4000-8000-000000000006'::uuid, 2, 'Managed network switch', '48-port managed PoE switch.', 5.00, 'pcs', 1780.00),
+        ('41000000-0000-4000-8000-000000000009'::uuid, '40000000-0000-4000-8000-000000000007'::uuid, 1, 'Developer laptop', '32GB RAM developer workstation.', 4.00, 'pcs', 1600.00),
+        ('41000000-0000-4000-8000-000000000010'::uuid, '40000000-0000-4000-8000-000000000007'::uuid, 2, 'USB-C docking station', 'Dual-monitor laptop dock.', 4.00, 'pcs', 200.00),
+        ('41000000-0000-4000-8000-000000000011'::uuid, '40000000-0000-4000-8000-000000000008'::uuid, 1, 'Reception wall sign', 'Brushed acrylic reception logo sign.', 1.00, 'pcs', 650.00),
+        ('41000000-0000-4000-8000-000000000012'::uuid, '40000000-0000-4000-8000-000000000008'::uuid, 2, 'Wayfinding signs', 'Directional signage pack for office floor.', 10.00, 'pcs', 45.00)
 )
 INSERT INTO procurement_request_items (
     id, organization_id, procurement_request_id, line_number, item_name,
@@ -265,7 +285,8 @@ WITH demo_rfqs(id, reference_number, title, status, published_at, closed_at, eva
         ('50000000-0000-4000-8000-000000000003'::uuid, 'DEMO-RFQ-CLOSED', 'Closed RFQ for office chairs', 'closed'::rfq_status, now() - interval '10 days', now() - interval '4 days', NULL, NULL, NULL),
         ('50000000-0000-4000-8000-000000000004'::uuid, 'DEMO-RFQ-EVALUATED', 'Evaluated RFQ for office chairs', 'evaluated'::rfq_status, now() - interval '14 days', now() - interval '8 days', now() - interval '3 days', NULL, NULL),
         ('50000000-0000-4000-8000-000000000005'::uuid, 'DEMO-RFQ-AWARDED', 'Awarded RFQ for office chairs', 'awarded'::rfq_status, now() - interval '20 days', now() - interval '15 days', now() - interval '12 days', NULL, NULL),
-        ('50000000-0000-4000-8000-000000000006'::uuid, 'DEMO-RFQ-CANCELLED', 'Cancelled RFQ for office chairs', 'cancelled'::rfq_status, now() - interval '16 days', NULL, NULL, now() - interval '13 days', '20000000-0000-4000-8000-000000000005'::uuid)
+        ('50000000-0000-4000-8000-000000000006'::uuid, 'DEMO-RFQ-CANCELLED', 'Cancelled RFQ for office chairs', 'cancelled'::rfq_status, now() - interval '16 days', NULL, NULL, now() - interval '13 days', '20000000-0000-4000-8000-000000000005'::uuid),
+        ('50000000-0000-4000-8000-000000000007'::uuid, 'DEMO-RFQ-LAPTOPS-EVALUATED', 'Evaluated RFQ for engineering laptops', 'evaluated'::rfq_status, now() - interval '16 days', now() - interval '10 days', now() - interval '2 days', NULL, NULL)
 )
 INSERT INTO rfqs (
     id, organization_id, procurement_request_id, reference_number, title,
@@ -275,7 +296,7 @@ INSERT INTO rfqs (
 SELECT
     id,
     '10000000-0000-4000-8000-000000000001',
-    '40000000-0000-4000-8000-000000000003',
+    CASE WHEN id = '50000000-0000-4000-8000-000000000007'::uuid THEN '40000000-0000-4000-8000-000000000007'::uuid ELSE '40000000-0000-4000-8000-000000000003'::uuid END,
     reference_number,
     title,
     'Demo RFQ seeded for workflow validation.',
@@ -311,7 +332,9 @@ WITH demo_rfq_items(rfq_id, suffix, line_number, source_request_item_id, item_na
         ('50000000-0000-4000-8000-000000000003'::uuid, '005', 1, '41000000-0000-4000-8000-000000000003'::uuid, 'Ergonomic chair', 'Adjustable office chair.', 10.00, 'pcs'),
         ('50000000-0000-4000-8000-000000000004'::uuid, '006', 1, '41000000-0000-4000-8000-000000000003'::uuid, 'Ergonomic chair', 'Adjustable office chair.', 10.00, 'pcs'),
         ('50000000-0000-4000-8000-000000000005'::uuid, '007', 1, '41000000-0000-4000-8000-000000000003'::uuid, 'Ergonomic chair', 'Adjustable office chair.', 10.00, 'pcs'),
-        ('50000000-0000-4000-8000-000000000006'::uuid, '008', 1, '41000000-0000-4000-8000-000000000003'::uuid, 'Ergonomic chair', 'Adjustable office chair.', 10.00, 'pcs')
+        ('50000000-0000-4000-8000-000000000006'::uuid, '008', 1, '41000000-0000-4000-8000-000000000003'::uuid, 'Ergonomic chair', 'Adjustable office chair.', 10.00, 'pcs'),
+        ('50000000-0000-4000-8000-000000000007'::uuid, '009', 1, '41000000-0000-4000-8000-000000000009'::uuid, 'Developer laptop', '32GB RAM developer workstation.', 4.00, 'pcs'),
+        ('50000000-0000-4000-8000-000000000007'::uuid, '010', 2, '41000000-0000-4000-8000-000000000010'::uuid, 'USB-C docking station', 'Dual-monitor laptop dock.', 4.00, 'pcs')
     ) AS rows(rfq_id, suffix, line_number, source_request_item_id, item_name, description, quantity, unit)
 )
 INSERT INTO rfq_items (
@@ -351,7 +374,9 @@ WITH demo_rfq_vendors(id, rfq_id, vendor_id) AS (
         ('52000000-0000-4000-8000-000000000005'::uuid, '50000000-0000-4000-8000-000000000004'::uuid, '30000000-0000-4000-8000-000000000001'::uuid),
         ('52000000-0000-4000-8000-000000000006'::uuid, '50000000-0000-4000-8000-000000000004'::uuid, '30000000-0000-4000-8000-000000000002'::uuid),
         ('52000000-0000-4000-8000-000000000007'::uuid, '50000000-0000-4000-8000-000000000005'::uuid, '30000000-0000-4000-8000-000000000001'::uuid),
-        ('52000000-0000-4000-8000-000000000008'::uuid, '50000000-0000-4000-8000-000000000006'::uuid, '30000000-0000-4000-8000-000000000001'::uuid)
+        ('52000000-0000-4000-8000-000000000008'::uuid, '50000000-0000-4000-8000-000000000006'::uuid, '30000000-0000-4000-8000-000000000001'::uuid),
+        ('52000000-0000-4000-8000-000000000009'::uuid, '50000000-0000-4000-8000-000000000007'::uuid, '30000000-0000-4000-8000-000000000002'::uuid),
+        ('52000000-0000-4000-8000-000000000010'::uuid, '50000000-0000-4000-8000-000000000007'::uuid, '30000000-0000-4000-8000-000000000005'::uuid)
 )
 INSERT INTO rfq_vendors (
     id, organization_id, rfq_id, vendor_id, attached_by_user_id,
@@ -377,7 +402,9 @@ WITH demo_quotations(id, rfq_id, rfq_vendor_id, status, lead_time_days, payment_
         ('60000000-0000-4000-8000-000000000002'::uuid, '50000000-0000-4000-8000-000000000002'::uuid, '52000000-0000-4000-8000-000000000003'::uuid, 'submitted'::quotation_status, 10, 'Net 15', 'Submitted quote for comparison.', now() - interval '2 days', NULL, NULL),
         ('60000000-0000-4000-8000-000000000003'::uuid, '50000000-0000-4000-8000-000000000004'::uuid, '52000000-0000-4000-8000-000000000005'::uuid, 'rejected'::quotation_status, 20, 'Due on receipt', 'Rejected after evaluation.', now() - interval '5 days', now() - interval '3 days', 'Lead time was too long.'),
         ('60000000-0000-4000-8000-000000000004'::uuid, '50000000-0000-4000-8000-000000000004'::uuid, '52000000-0000-4000-8000-000000000006'::uuid, 'submitted'::quotation_status, 7, 'Net 30', 'Shortlisted submitted quote.', now() - interval '4 days', NULL, NULL),
-        ('60000000-0000-4000-8000-000000000005'::uuid, '50000000-0000-4000-8000-000000000005'::uuid, '52000000-0000-4000-8000-000000000007'::uuid, 'submitted'::quotation_status, 5, 'Net 30', 'Awarded quote.', now() - interval '14 days', NULL, NULL)
+        ('60000000-0000-4000-8000-000000000005'::uuid, '50000000-0000-4000-8000-000000000005'::uuid, '52000000-0000-4000-8000-000000000007'::uuid, 'submitted'::quotation_status, 5, 'Net 30', 'Awarded quote.', now() - interval '14 days', NULL, NULL),
+        ('60000000-0000-4000-8000-000000000006'::uuid, '50000000-0000-4000-8000-000000000007'::uuid, '52000000-0000-4000-8000-000000000009'::uuid, 'submitted'::quotation_status, 12, 'Net 30', 'Strong technical fit with standard delivery.', now() - interval '7 days', NULL, NULL),
+        ('60000000-0000-4000-8000-000000000007'::uuid, '50000000-0000-4000-8000-000000000007'::uuid, '52000000-0000-4000-8000-000000000010'::uuid, 'submitted'::quotation_status, 8, 'Net 15', 'Lowest evaluated price with faster delivery.', now() - interval '6 days', NULL, NULL)
 )
 INSERT INTO quotations (
     id, organization_id, rfq_id, rfq_vendor_id, status, currency_code,
@@ -426,7 +453,11 @@ WITH demo_quotation_items(id, quotation_id, rfq_id, rfq_item_id, line_number, it
         ('61000000-0000-4000-8000-000000000004'::uuid, '60000000-0000-4000-8000-000000000002'::uuid, '50000000-0000-4000-8000-000000000002'::uuid, '51000000-0000-4000-8000-000000000004'::uuid, 2, 'Chair mat', 'Floor protection mat.', 10.00, 'pcs', 88.00, 10, 'Submitted mat pricing.'),
         ('61000000-0000-4000-8000-000000000005'::uuid, '60000000-0000-4000-8000-000000000003'::uuid, '50000000-0000-4000-8000-000000000004'::uuid, '51000000-0000-4000-8000-000000000006'::uuid, 1, 'Ergonomic chair', 'Adjustable office chair.', 10.00, 'pcs', 810.00, 20, 'Rejected quote pricing.'),
         ('61000000-0000-4000-8000-000000000006'::uuid, '60000000-0000-4000-8000-000000000004'::uuid, '50000000-0000-4000-8000-000000000004'::uuid, '51000000-0000-4000-8000-000000000006'::uuid, 1, 'Ergonomic chair', 'Adjustable office chair.', 10.00, 'pcs', 780.00, 7, 'Shortlisted pricing.'),
-        ('61000000-0000-4000-8000-000000000007'::uuid, '60000000-0000-4000-8000-000000000005'::uuid, '50000000-0000-4000-8000-000000000005'::uuid, '51000000-0000-4000-8000-000000000007'::uuid, 1, 'Ergonomic chair', 'Adjustable office chair.', 10.00, 'pcs', 770.00, 5, 'Awarded pricing.')
+        ('61000000-0000-4000-8000-000000000007'::uuid, '60000000-0000-4000-8000-000000000005'::uuid, '50000000-0000-4000-8000-000000000005'::uuid, '51000000-0000-4000-8000-000000000007'::uuid, 1, 'Ergonomic chair', 'Adjustable office chair.', 10.00, 'pcs', 770.00, 5, 'Awarded pricing.'),
+        ('61000000-0000-4000-8000-000000000008'::uuid, '60000000-0000-4000-8000-000000000006'::uuid, '50000000-0000-4000-8000-000000000007'::uuid, '51000000-0000-4000-8000-000000000009'::uuid, 1, 'Developer laptop', '32GB RAM developer workstation.', 4.00, 'pcs', 1550.00, 12, 'Submitted laptop pricing.'),
+        ('61000000-0000-4000-8000-000000000009'::uuid, '60000000-0000-4000-8000-000000000006'::uuid, '50000000-0000-4000-8000-000000000007'::uuid, '51000000-0000-4000-8000-000000000010'::uuid, 2, 'USB-C docking station', 'Dual-monitor laptop dock.', 4.00, 'pcs', 185.00, 12, 'Submitted dock pricing.'),
+        ('61000000-0000-4000-8000-000000000010'::uuid, '60000000-0000-4000-8000-000000000007'::uuid, '50000000-0000-4000-8000-000000000007'::uuid, '51000000-0000-4000-8000-000000000009'::uuid, 1, 'Developer laptop', '32GB RAM developer workstation.', 4.00, 'pcs', 1490.00, 8, 'Best laptop pricing.'),
+        ('61000000-0000-4000-8000-000000000011'::uuid, '60000000-0000-4000-8000-000000000007'::uuid, '50000000-0000-4000-8000-000000000007'::uuid, '51000000-0000-4000-8000-000000000010'::uuid, 2, 'USB-C docking station', 'Dual-monitor laptop dock.', 4.00, 'pcs', 175.00, 8, 'Best dock pricing.')
 )
 INSERT INTO quotation_items (
     id, organization_id, quotation_id, rfq_id, rfq_item_id, line_number,

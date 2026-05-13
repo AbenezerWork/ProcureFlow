@@ -9,12 +9,15 @@ import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { compactRecord, formString } from "@/shared/lib/form";
 import { formatDateTime } from "@/shared/lib/format";
+import { canManageOrganization, canTransferOwnership } from "@/shared/lib/permissions";
 
 export function SettingsPage() {
   const { token } = useAuth();
   const { activeOrganization, refreshOrganizations } = useOrganization();
   const [loadedOrganizationName, setLoadedOrganizationName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const canManage = canManageOrganization(activeOrganization?.role);
+  const canTransfer = canTransferOwnership(activeOrganization?.role);
 
   useEffect(() => {
     async function loadOrganizationDetails() {
@@ -32,7 +35,7 @@ export function SettingsPage() {
 
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !activeOrganization) return;
+    if (!token || !activeOrganization || !canManage) return;
     const formData = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -52,7 +55,7 @@ export function SettingsPage() {
 
   async function handleTransfer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !activeOrganization) return;
+    if (!token || !activeOrganization || !canTransfer) return;
     const formData = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -80,7 +83,7 @@ export function SettingsPage() {
         <>
           {error ? <Notice title="Organization action failed" tone="danger">{error}</Notice> : null}
           <section className="content-grid">
-            <form className="panel form-stack span-4" onSubmit={handleUpdate}>
+            {canManage ? <form className="panel form-stack span-4" onSubmit={handleUpdate}>
               <div className="panel-heading">
                 <h2>Edit organization</h2>
                 <StatusBadge status={activeOrganization.status} />
@@ -94,9 +97,9 @@ export function SettingsPage() {
                 <input name="slug" defaultValue={activeOrganization.organization.slug} />
               </label>
               <Button type="submit">Save organization</Button>
-            </form>
+            </form> : null}
 
-            <form className="panel form-stack span-4" onSubmit={handleTransfer}>
+            {canTransfer ? <form className="panel form-stack span-4" onSubmit={handleTransfer}>
               <div className="panel-heading">
                 <h2>Transfer ownership</h2>
               </div>
@@ -115,7 +118,7 @@ export function SettingsPage() {
                 </select>
               </label>
               <Button variant="danger" type="submit">Transfer ownership</Button>
-            </form>
+            </form> : null}
 
             <div className="panel detail-list span-4">
               <div className="panel-heading">

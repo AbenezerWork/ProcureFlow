@@ -73,3 +73,46 @@ SET
 WHERE organization_id = $1
   AND user_id = $2
 RETURNING *;
+
+-- name: CreateOrganizationInvitation :one
+INSERT INTO organization_invitations (
+    organization_id,
+    email,
+    role,
+    invited_by_user_id
+) VALUES (
+    $1, $2, $3, $4
+)
+RETURNING id, organization_id, NULL::text AS organization_name, email, role, status, invited_by_user_id, accepted_by_user_id, expires_at, created_at;
+
+-- name: ListOrganizationInvitationsForEmail :many
+SELECT
+    i.id,
+    i.organization_id,
+    o.name AS organization_name,
+    i.email,
+    i.role,
+    i.status,
+    i.invited_by_user_id,
+    i.accepted_by_user_id,
+    i.expires_at,
+    i.created_at
+FROM organization_invitations AS i
+JOIN organizations AS o ON o.id = i.organization_id
+WHERE lower(i.email) = lower($1)
+  AND i.status = 'pending'
+  AND i.expires_at > now()
+ORDER BY i.created_at DESC;
+
+-- name: AcceptOrganizationInvitation :one
+UPDATE organization_invitations
+SET
+    status = 'accepted',
+    accepted_by_user_id = $2,
+    accepted_at = now(),
+    updated_at = now()
+WHERE id = $1
+  AND lower(email) = lower($3)
+  AND status = 'pending'
+  AND expires_at > now()
+RETURNING organization_id, role;

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 
+import { useOrganization } from "@/features/organizations/organization-context";
 import { api } from "@/shared/api/client";
 import { DataTable } from "@/shared/components/ui/DataTable";
 import { Notice } from "@/shared/components/ui/Notice";
@@ -8,15 +9,18 @@ import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useTenantResource } from "@/shared/hooks/useTenantResource";
 import { formatDateTime } from "@/shared/lib/format";
+import { canManageProcurement } from "@/shared/lib/permissions";
 import type { RFQ } from "@/shared/types/api";
 
 export function AwardsPage() {
+  const { activeOrganization } = useOrganization();
+  const canManage = canManageProcurement(activeOrganization?.role);
   const loader = useMemo(
     () => async (token: string, organizationId: string) =>
       (await api.listRFQs(token, organizationId)).rfqs.filter((rfq) => rfq.status === "awarded"),
     [],
   );
-  const { data, isLoading, error } = useTenantResource<RFQ[]>(loader);
+  const { data, isLoading, error } = useTenantResource<RFQ[]>(loader, canManage);
   const awardedRFQs = data ?? [];
 
   return (
@@ -27,9 +31,14 @@ export function AwardsPage() {
         description="Award records are created from submitted quotations on eligible RFQs."
       />
 
-      {error ? <Notice title="Unable to load awards" tone="danger">{error}</Notice> : null}
+      {!canManage ? (
+        <Notice title="Awards unavailable" tone="danger">
+          Your current organization role cannot manage awards.
+        </Notice>
+      ) : null}
+      {canManage && error ? <Notice title="Unable to load awards" tone="danger">{error}</Notice> : null}
 
-      <section className="panel">
+      {canManage ? <section className="panel">
         <div className="panel-heading">
           <h2>Awarded RFQs</h2>
           <span>{isLoading ? "Loading" : `${awardedRFQs.length} awarded`}</span>
@@ -45,7 +54,7 @@ export function AwardsPage() {
             { key: "updated", header: "Updated", render: (row) => formatDateTime(row.updated_at) },
           ]}
         />
-      </section>
+      </section> : null}
     </>
   );
 }

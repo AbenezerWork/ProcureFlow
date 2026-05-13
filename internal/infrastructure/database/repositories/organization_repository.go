@@ -3,6 +3,7 @@ package repositories
 import (
 	"context"
 	"errors"
+	"time"
 
 	applicationactivitylog "github.com/AbenezerWork/ProcureFlow/internal/application/activitylog"
 	applicationorganization "github.com/AbenezerWork/ProcureFlow/internal/application/organization"
@@ -187,6 +188,71 @@ func (r *OrganizationRepository) ListUserOrganizations(ctx context.Context, user
 	return organizations, nil
 }
 
+func (r *OrganizationRepository) CreateInvitation(ctx context.Context, params applicationorganization.CreateInvitationParams) (applicationorganization.Invitation, error) {
+	row, err := r.store.CreateOrganizationInvitation(ctx, sqlc.CreateOrganizationInvitationParams{
+		OrganizationID:  params.OrganizationID,
+		Email:           params.Email,
+		Role:            sqlc.MembershipRole(params.Role),
+		InvitedByUserID: params.InvitedByUserID,
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return applicationorganization.Invitation{}, applicationorganization.ErrInvitationAlreadyExists
+		}
+
+		return applicationorganization.Invitation{}, err
+	}
+
+	return mapCreateInvitation(row), nil
+}
+
+func (r *OrganizationRepository) ListInvitationsForEmail(ctx context.Context, email string) ([]applicationorganization.Invitation, error) {
+	rows, err := r.store.ListOrganizationInvitationsForEmail(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+
+	invitations := make([]applicationorganization.Invitation, 0, len(rows))
+	for _, row := range rows {
+		invitations = append(invitations, mapListInvitation(row))
+	}
+
+	return invitations, nil
+}
+
+func (r *OrganizationRepository) AcceptInvitation(ctx context.Context, params applicationorganization.AcceptInvitationParams) (domainorganization.Membership, error) {
+	accepted, err := r.store.AcceptOrganizationInvitation(ctx, sqlc.AcceptOrganizationInvitationParams{
+		ID:               params.InvitationID,
+		AcceptedByUserID: &params.UserID,
+		Lower:            params.Email,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domainorganization.Membership{}, applicationorganization.ErrInvitationNotFound
+		}
+		return domainorganization.Membership{}, err
+	}
+
+	membership, err := r.store.CreateOrganizationMembership(ctx, sqlc.CreateOrganizationMembershipParams{
+		OrganizationID:  accepted.OrganizationID,
+		UserID:          params.UserID,
+		Role:            accepted.Role,
+		Status:          sqlc.MembershipStatusActive,
+		CreatedByUserID: params.UserID,
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return domainorganization.Membership{}, applicationorganization.ErrMembershipAlreadyExists
+		}
+
+		return domainorganization.Membership{}, err
+	}
+
+	return mapMembership(membership), nil
+}
+
 func (r *OrganizationRepository) CreateActivityLog(ctx context.Context, params applicationorganization.CreateActivityLogParams) (domainactivitylog.Entry, error) {
 	return createActivityLog(ctx, r.store, applicationactivitylog.CreateParams(params), r.hooks...)
 }
@@ -223,5 +289,40 @@ func mapMembership(membership sqlc.OrganizationMembership) domainorganization.Me
 		RemovedAt:       optionalTime(membership.RemovedAt),
 		CreatedAt:       requiredTime(membership.CreatedAt),
 		UpdatedAt:       requiredTime(membership.UpdatedAt),
+	}
+}
+
+func mapCreateInvitation(invitation sqlc.CreateOrganizationInvitationRow) applicationorganization.Invitation {
+	organizationName := ""
+	if invitation.OrganizationName != nil {
+		organizationName = *invitation.OrganizationName
+	}
+
+	return applicationorganization.Invitation{
+		ID:               invitation.ID,
+		OrganizationID:   invitation.OrganizationID,
+		OrganizationName: organizationName,
+		Email:            invitation.Email,
+		Role:             domainorganization.MembershipRole(invitation.Role),
+		Status:           string(invitation.Status),
+		InvitedByUserID:  invitation.InvitedByUserID,
+		AcceptedByUserID: invitation.AcceptedByUserID,
+		ExpiresAt:        requiredTime(invitation.ExpiresAt).UTC().Format(time.RFC3339),
+		CreatedAt:        requiredTime(invitation.CreatedAt).UTC().Format(time.RFC3339),
+	}
+}
+
+func mapListInvitation(invitation sqlc.ListOrganizationInvitationsForEmailRow) applicationorganization.Invitation {
+	return applicationorganization.Invitation{
+		ID:               invitation.ID,
+		OrganizationID:   invitation.OrganizationID,
+		OrganizationName: invitation.OrganizationName,
+		Email:            invitation.Email,
+		Role:             domainorganization.MembershipRole(invitation.Role),
+		Status:           string(invitation.Status),
+		InvitedByUserID:  invitation.InvitedByUserID,
+		AcceptedByUserID: invitation.AcceptedByUserID,
+		ExpiresAt:        requiredTime(invitation.ExpiresAt).UTC().Format(time.RFC3339),
+		CreatedAt:        requiredTime(invitation.CreatedAt).UTC().Format(time.RFC3339),
 	}
 }

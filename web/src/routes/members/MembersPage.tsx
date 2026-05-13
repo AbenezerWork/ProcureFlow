@@ -11,23 +11,25 @@ import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useTenantResource } from "@/shared/hooks/useTenantResource";
 import { formatDateTime } from "@/shared/lib/format";
 import { formString } from "@/shared/lib/form";
+import { canManageOrganization } from "@/shared/lib/permissions";
 import type { OrganizationMember } from "@/shared/types/api";
 
 export function MembersPage() {
   const { token } = useAuth();
-  const { activeOrganizationId } = useOrganization();
+  const { activeOrganization, activeOrganizationId } = useOrganization();
+  const canManageMembers = canManageOrganization(activeOrganization?.role);
   const loader = useMemo(
     () => async (token: string, organizationId: string) =>
       (await api.listMemberships(token, organizationId)).memberships,
     [],
   );
-  const { data, isLoading, error, reload } = useTenantResource<OrganizationMember[]>(loader);
+  const { data, isLoading, error, reload } = useTenantResource<OrganizationMember[]>(loader, canManageMembers);
   const [actionError, setActionError] = useState<string | null>(null);
   const members = data ?? [];
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !activeOrganizationId) return;
+    if (!token || !activeOrganizationId || !canManageMembers) return;
     const form = event.currentTarget;
     const formData = new FormData(form);
     setActionError(null);
@@ -36,18 +38,17 @@ export function MembersPage() {
         email: formString(formData, "email"),
         user_id: formString(formData, "user_id"),
         role: formString(formData, "role") ?? "viewer",
-        status: formString(formData, "status"),
       });
       form.reset();
       await reload();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Unable to create membership");
+      setActionError(err instanceof Error ? err.message : "Unable to create invitation");
     }
   }
 
   async function handleUpdate(event: FormEvent<HTMLFormElement>, userId: string) {
     event.preventDefault();
-    if (!token || !activeOrganizationId) return;
+    if (!token || !activeOrganizationId || !canManageMembers) return;
     const formData = new FormData(event.currentTarget);
     setActionError(null);
     try {
@@ -71,8 +72,13 @@ export function MembersPage() {
 
       {error ? <Notice title="Unable to load members" tone="danger">{error}</Notice> : null}
       {actionError ? <Notice title="Membership action failed" tone="danger">{actionError}</Notice> : null}
+      {!canManageMembers ? (
+        <Notice title="Members unavailable" tone="danger">
+          Your current organization role cannot manage memberships.
+        </Notice>
+      ) : null}
 
-      <section className="content-grid">
+      {canManageMembers ? <section className="content-grid">
         <div className="panel span-8">
           <div className="panel-heading">
             <h2>Memberships</h2>
@@ -94,7 +100,6 @@ export function MembersPage() {
                 render: (row) => (
                   <form className="inline-edit" onSubmit={(event) => void handleUpdate(event, row.user.id)}>
                     <select name="role" defaultValue={row.membership.role}>
-                      <option value="owner">owner</option>
                       <option value="admin">admin</option>
                       <option value="requester">requester</option>
                       <option value="approver">approver</option>
@@ -102,7 +107,6 @@ export function MembersPage() {
                       <option value="viewer">viewer</option>
                     </select>
                     <select name="status" defaultValue={row.membership.status}>
-                      <option value="invited">invited</option>
                       <option value="active">active</option>
                       <option value="suspended">suspended</option>
                       <option value="removed">removed</option>
@@ -116,7 +120,7 @@ export function MembersPage() {
         </div>
         <form className="panel form-stack span-4" onSubmit={handleCreate}>
           <div className="panel-heading">
-            <h2>Add member</h2>
+            <h2>Invite member</h2>
           </div>
           <label>
             <span>Email</span>
@@ -136,16 +140,9 @@ export function MembersPage() {
               <option value="viewer">viewer</option>
             </select>
           </label>
-          <label>
-            <span>Status</span>
-            <select name="status" defaultValue="active">
-              <option value="invited">invited</option>
-              <option value="active">active</option>
-            </select>
-          </label>
-          <Button type="submit">Add member</Button>
+          <Button type="submit">Send invitation</Button>
         </form>
-      </section>
+      </section> : null}
     </>
   );
 }

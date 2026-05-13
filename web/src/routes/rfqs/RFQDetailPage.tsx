@@ -1,7 +1,9 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { useOrganization } from "@/features/organizations/organization-context";
 import { api } from "@/shared/api/client";
+import { ActivityTimeline } from "@/shared/components/activity/ActivityTimeline";
 import { Button } from "@/shared/components/ui/Button";
 import { DataTable } from "@/shared/components/ui/DataTable";
 import { Notice } from "@/shared/components/ui/Notice";
@@ -10,11 +12,13 @@ import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { compactRecord, formNumber, formString } from "@/shared/lib/form";
 import { formatDateTime } from "@/shared/lib/format";
+import { canManageProcurement } from "@/shared/lib/permissions";
 import type { Quotation, RFQ, RFQItem, RFQVendor, Vendor } from "@/shared/types/api";
 
 export function RFQDetailPage() {
   const { rfqId = "" } = useParams();
   const tenant = useTenantParams();
+  const { activeOrganization } = useOrganization();
   const navigate = useNavigate();
   const [rfq, setRFQ] = useState<RFQ | null>(null);
   const [items, setItems] = useState<RFQItem[]>([]);
@@ -50,7 +54,7 @@ export function RFQDetailPage() {
 
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenant || !rfq) return;
+    if (!tenant || !rfq || !canManageProcurement(activeOrganization?.role)) return;
     const form = event.currentTarget;
     const formData = new FormData(form);
     setError(null);
@@ -74,7 +78,7 @@ export function RFQDetailPage() {
   }
 
   async function transition(action: "publish" | "close" | "evaluate" | "cancel") {
-    if (!tenant || !rfq) return;
+    if (!tenant || !rfq || !canManageProcurement(activeOrganization?.role)) return;
     setError(null);
     try {
       setRFQ(await api.transitionRFQ(tenant.token, tenant.tenantId, rfq.id, action));
@@ -86,7 +90,7 @@ export function RFQDetailPage() {
 
   async function attachVendor(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenant || !rfq) return;
+    if (!tenant || !rfq || !canManageProcurement(activeOrganization?.role)) return;
     const form = event.currentTarget;
     const formData = new FormData(form);
     setError(null);
@@ -100,7 +104,7 @@ export function RFQDetailPage() {
   }
 
   async function removeVendor(vendorId: string) {
-    if (!tenant || !rfq) return;
+    if (!tenant || !rfq || !canManageProcurement(activeOrganization?.role)) return;
     setError(null);
     try {
       await api.removeRFQVendor(tenant.token, tenant.tenantId, rfq.id, vendorId);
@@ -112,7 +116,7 @@ export function RFQDetailPage() {
 
   async function createQuotation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenant || !rfq) return;
+    if (!tenant || !rfq || !canManageProcurement(activeOrganization?.role)) return;
     const formData = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -139,6 +143,16 @@ export function RFQDetailPage() {
       setError(err instanceof Error ? err.message : "Unable to create quotation");
     }
   }
+
+  const activeAttachedVendors = rfqVendors.filter((vendor) => vendor.vendor_status === "active");
+  const submittedQuotationCount = quotations.filter((quotation) => quotation.status === "submitted").length;
+  const canManage = canManageProcurement(activeOrganization?.role);
+  const canEditDraft = canManage && rfq?.status === "draft";
+  const canPublish = canManage && rfq?.status === "draft" && activeAttachedVendors.length > 0 && items.length > 0;
+  const canClose = canManage && rfq?.status === "published";
+  const canEvaluate = canManage && rfq?.status === "closed" && submittedQuotationCount > 0;
+  const canAward = canManage && rfq?.status === "evaluated" && submittedQuotationCount > 0;
+  const canCancel = canManage && (rfq?.status === "draft" || rfq?.status === "published");
 
   if (!rfq) {
     return (
@@ -177,20 +191,34 @@ export function RFQDetailPage() {
             <input name="description" defaultValue={rfq.description ?? ""} />
           </label>
           <div className="form-actions wide-field">
-            <Button type="submit">Save RFQ</Button>
+            <Button disabled={!canEditDraft} type="submit">Save RFQ</Button>
           </div>
         </form>
 
-        <div className="panel form-stack span-4">
+        <div className="panel workflow-actions span-4">
           <div className="panel-heading">
-            <h2>Lifecycle</h2>
+            <h2>Next step</h2>
           </div>
-          <Button variant="secondary" onClick={() => void transition("publish")}>Publish</Button>
-          <Button variant="secondary" onClick={() => void transition("close")}>Close</Button>
-          <Button variant="secondary" onClick={() => void transition("evaluate")}>Evaluate</Button>
-          <Button variant="danger" onClick={() => void transition("cancel")}>Cancel</Button>
-          <Link className="button button-secondary link-button" to={`/app/rfqs/${rfq.id}/comparison`}>Compare quotations</Link>
-          <Link className="button button-secondary link-button" to={`/app/rfqs/${rfq.id}/award`}>Award</Link>
+          {rfq.status === "draft" ? <p>Attach active vendors, confirm item snapshots, then publish the RFQ.</p> : null}
+          {rfq.status === "published" ? <p>Collect vendor quotations, then close the RFQ when responses are complete.</p> : null}
+          {rfq.status === "closed" ? <p>Compare submitted quotations and move the RFQ into evaluation.</p> : null}
+          {rfq.status === "evaluated" ? <p>Select a submitted quotation and record the award decision.</p> : null}
+          {rfq.status === "awarded" ? <p>This RFQ has been awarded. Review the award record and audit trail.</p> : null}
+          {rfq.status === "cancelled" ? <p>This RFQ has been cancelled and is no longer actionable.</p> : null}
+
+          {rfq.status === "draft" && canManage ? (
+            <Button disabled={!canPublish} variant="secondary" onClick={() => void transition("publish")}>
+              {activeAttachedVendors.length === 0 ? "Attach active vendor first" : "Publish RFQ"}
+            </Button>
+          ) : null}
+          {rfq.status === "published" && canManage ? <Button disabled={!canClose} variant="secondary" onClick={() => void transition("close")}>Close RFQ</Button> : null}
+          {rfq.status === "closed" && canManage ? <Button disabled={!canEvaluate} variant="secondary" onClick={() => void transition("evaluate")}>Move to evaluation</Button> : null}
+          {rfq.status === "closed" || rfq.status === "evaluated" || rfq.status === "awarded" ? (
+            <Link className="button button-secondary link-button" to={`/app/rfqs/${rfq.id}/comparison`}>Compare quotations</Link>
+          ) : null}
+          {canAward ? <Link className="button button-primary link-button" to={`/app/rfqs/${rfq.id}/award`}>Create award</Link> : null}
+          {rfq.status === "awarded" ? <Link className="button button-secondary link-button" to={`/app/rfqs/${rfq.id}/award`}>View award</Link> : null}
+          {canCancel ? <Button variant="danger" onClick={() => void transition("cancel")}>Cancel RFQ</Button> : null}
         </div>
       </section>
 
@@ -212,7 +240,7 @@ export function RFQDetailPage() {
             ]}
           />
         </div>
-        <form className="panel form-stack span-4" onSubmit={attachVendor}>
+        {canEditDraft ? <form className="panel form-stack span-4" onSubmit={attachVendor}>
           <div className="panel-heading">
             <h2>Attach vendor</h2>
           </div>
@@ -228,7 +256,7 @@ export function RFQDetailPage() {
             </select>
           </label>
           <Button type="submit">Attach vendor</Button>
-        </form>
+        </form> : null}
       </section>
 
       <section className="panel">
@@ -244,7 +272,7 @@ export function RFQDetailPage() {
             { key: "vendor", header: "Vendor", render: (row) => row.vendor_name },
             { key: "status", header: "Status", render: (row) => <StatusBadge status={row.vendor_status} /> },
             { key: "attached", header: "Attached", render: (row) => formatDateTime(row.attached_at) },
-            { key: "actions", header: "Actions", render: (row) => <button type="button" onClick={() => void removeVendor(row.vendor_id)}>Remove</button> },
+            { key: "actions", header: "Actions", render: (row) => canEditDraft ? <button type="button" onClick={() => void removeVendor(row.vendor_id)}>Remove</button> : "Locked" },
           ]}
         />
       </section>
@@ -267,7 +295,7 @@ export function RFQDetailPage() {
             ]}
           />
         </div>
-        <form className="panel form-stack span-4" onSubmit={createQuotation}>
+        {rfq.status === "published" && canManage ? <form className="panel form-stack span-4" onSubmit={createQuotation}>
           <div className="panel-heading">
             <h2>Create quotation</h2>
           </div>
@@ -295,8 +323,10 @@ export function RFQDetailPage() {
             <input name="payment_terms" />
           </label>
           <Button type="submit">Create quotation</Button>
-        </form>
+        </form> : null}
       </section>
+
+      <ActivityTimeline entityType="rfq" entityId={rfq.id} title="RFQ activity" />
     </>
   );
 }

@@ -55,6 +55,14 @@ func (f fakeOrganizationService) TransferOwnership(context.Context, applicationo
 	panic("unexpected TransferOwnership call")
 }
 
+func (f fakeOrganizationService) ListInvitations(context.Context, uuid.UUID) ([]applicationorganization.Invitation, error) {
+	panic("unexpected ListInvitations call")
+}
+
+func (f fakeOrganizationService) AcceptInvitation(context.Context, uuid.UUID, uuid.UUID) (applicationorganization.OrganizationMember, error) {
+	panic("unexpected AcceptInvitation call")
+}
+
 type fakeTokenVerifier struct {
 	verifyFn func(string) (domainidentity.Claims, error)
 }

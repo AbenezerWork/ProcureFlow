@@ -9,7 +9,40 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const acceptOrganizationInvitation = `-- name: AcceptOrganizationInvitation :one
+UPDATE organization_invitations
+SET
+    status = 'accepted',
+    accepted_by_user_id = $2,
+    accepted_at = now(),
+    updated_at = now()
+WHERE id = $1
+  AND lower(email) = lower($3)
+  AND status = 'pending'
+  AND expires_at > now()
+RETURNING organization_id, role
+`
+
+type AcceptOrganizationInvitationParams struct {
+	ID               uuid.UUID  `json:"id"`
+	AcceptedByUserID *uuid.UUID `json:"accepted_by_user_id"`
+	Lower            string     `json:"lower"`
+}
+
+type AcceptOrganizationInvitationRow struct {
+	OrganizationID uuid.UUID      `json:"organization_id"`
+	Role           MembershipRole `json:"role"`
+}
+
+func (q *Queries) AcceptOrganizationInvitation(ctx context.Context, arg AcceptOrganizationInvitationParams) (AcceptOrganizationInvitationRow, error) {
+	row := q.db.QueryRow(ctx, acceptOrganizationInvitation, arg.ID, arg.AcceptedByUserID, arg.Lower)
+	var i AcceptOrganizationInvitationRow
+	err := row.Scan(&i.OrganizationID, &i.Role)
+	return i, err
+}
 
 const createOrganization = `-- name: CreateOrganization :one
 INSERT INTO organizations (
@@ -43,13 +76,68 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 	return i, err
 }
 
+const createOrganizationInvitation = `-- name: CreateOrganizationInvitation :one
+INSERT INTO organization_invitations (
+    organization_id,
+    email,
+    role,
+    invited_by_user_id
+) VALUES (
+    $1, $2, $3, $4
+)
+RETURNING id, organization_id, NULL::text AS organization_name, email, role, status, invited_by_user_id, accepted_by_user_id, expires_at, created_at
+`
+
+type CreateOrganizationInvitationParams struct {
+	OrganizationID  uuid.UUID      `json:"organization_id"`
+	Email           string         `json:"email"`
+	Role            MembershipRole `json:"role"`
+	InvitedByUserID uuid.UUID      `json:"invited_by_user_id"`
+}
+
+type CreateOrganizationInvitationRow struct {
+	ID               uuid.UUID                    `json:"id"`
+	OrganizationID   uuid.UUID                    `json:"organization_id"`
+	OrganizationName *string                      `json:"organization_name"`
+	Email            string                       `json:"email"`
+	Role             MembershipRole               `json:"role"`
+	Status           OrganizationInvitationStatus `json:"status"`
+	InvitedByUserID  uuid.UUID                    `json:"invited_by_user_id"`
+	AcceptedByUserID *uuid.UUID                   `json:"accepted_by_user_id"`
+	ExpiresAt        pgtype.Timestamptz           `json:"expires_at"`
+	CreatedAt        pgtype.Timestamptz           `json:"created_at"`
+}
+
+func (q *Queries) CreateOrganizationInvitation(ctx context.Context, arg CreateOrganizationInvitationParams) (CreateOrganizationInvitationRow, error) {
+	row := q.db.QueryRow(ctx, createOrganizationInvitation,
+		arg.OrganizationID,
+		arg.Email,
+		arg.Role,
+		arg.InvitedByUserID,
+	)
+	var i CreateOrganizationInvitationRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.OrganizationName,
+		&i.Email,
+		&i.Role,
+		&i.Status,
+		&i.InvitedByUserID,
+		&i.AcceptedByUserID,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const createOrganizationMembership = `-- name: CreateOrganizationMembership :one
 INSERT INTO organization_memberships (
     organization_id,
     user_id,
     role,
     status,
-    created_by_user_id,
+	created_by_user_id,
     activated_at
 ) VALUES (
     $1, $2, $3, $4, $5,
@@ -164,6 +252,70 @@ func (q *Queries) GetOrganizationMembership(ctx context.Context, arg GetOrganiza
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listOrganizationInvitationsForEmail = `-- name: ListOrganizationInvitationsForEmail :many
+SELECT
+    i.id,
+    i.organization_id,
+    o.name AS organization_name,
+    i.email,
+    i.role,
+    i.status,
+    i.invited_by_user_id,
+    i.accepted_by_user_id,
+    i.expires_at,
+    i.created_at
+FROM organization_invitations AS i
+JOIN organizations AS o ON o.id = i.organization_id
+WHERE lower(i.email) = lower($1)
+  AND i.status = 'pending'
+  AND i.expires_at > now()
+ORDER BY i.created_at DESC
+`
+
+type ListOrganizationInvitationsForEmailRow struct {
+	ID               uuid.UUID                    `json:"id"`
+	OrganizationID   uuid.UUID                    `json:"organization_id"`
+	OrganizationName string                       `json:"organization_name"`
+	Email            string                       `json:"email"`
+	Role             MembershipRole               `json:"role"`
+	Status           OrganizationInvitationStatus `json:"status"`
+	InvitedByUserID  uuid.UUID                    `json:"invited_by_user_id"`
+	AcceptedByUserID *uuid.UUID                   `json:"accepted_by_user_id"`
+	ExpiresAt        pgtype.Timestamptz           `json:"expires_at"`
+	CreatedAt        pgtype.Timestamptz           `json:"created_at"`
+}
+
+func (q *Queries) ListOrganizationInvitationsForEmail(ctx context.Context, lower string) ([]ListOrganizationInvitationsForEmailRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationInvitationsForEmail, lower)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrganizationInvitationsForEmailRow{}
+	for rows.Next() {
+		var i ListOrganizationInvitationsForEmailRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.OrganizationName,
+			&i.Email,
+			&i.Role,
+			&i.Status,
+			&i.InvitedByUserID,
+			&i.AcceptedByUserID,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listOrganizationMemberships = `-- name: ListOrganizationMemberships :many

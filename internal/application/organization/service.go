@@ -22,6 +22,9 @@ var (
 	ErrInvalidOwnershipTransfer  = errors.New("invalid organization ownership transfer")
 	ErrMembershipNotFound        = errors.New("organization membership not found")
 	ErrMembershipAlreadyExists   = errors.New("organization membership already exists")
+	ErrInvitationAlreadyExists   = errors.New("organization invitation already exists")
+	ErrInvitationNotFound        = errors.New("organization invitation not found")
+	ErrInvalidInvitation         = errors.New("invalid organization invitation")
 	ErrInvalidMembership         = errors.New("invalid organization membership")
 	ErrUserNotFound              = errors.New("user not found")
 	ErrForbiddenOrganization     = errors.New("forbidden organization operation")
@@ -48,7 +51,34 @@ type CreateMembershipParams struct {
 	Status          domainorganization.MembershipStatus
 	CreatedByUserID uuid.UUID
 }
+
+type CreateInvitationParams struct {
+	OrganizationID  uuid.UUID
+	Email           string
+	Role            domainorganization.MembershipRole
+	InvitedByUserID uuid.UUID
+}
+
+type AcceptInvitationParams struct {
+	InvitationID uuid.UUID
+	UserID       uuid.UUID
+	Email        string
+}
+
 type CreateActivityLogParams = applicationactivitylog.CreateParams
+
+type Invitation struct {
+	ID               uuid.UUID
+	OrganizationID   uuid.UUID
+	OrganizationName string
+	Email            string
+	Role             domainorganization.MembershipRole
+	Status           string
+	InvitedByUserID  uuid.UUID
+	AcceptedByUserID *uuid.UUID
+	ExpiresAt        string
+	CreatedAt        string
+}
 
 type Repository interface {
 	CreateOrganization(ctx context.Context, params CreateOrganizationParams) (domainorganization.Organization, error)
@@ -60,6 +90,9 @@ type Repository interface {
 	UpdateMembershipRole(ctx context.Context, organizationID, userID uuid.UUID, role domainorganization.MembershipRole) (domainorganization.Membership, error)
 	UpdateMembershipStatus(ctx context.Context, organizationID, userID uuid.UUID, status domainorganization.MembershipStatus) (domainorganization.Membership, error)
 	ListUserOrganizations(ctx context.Context, userID uuid.UUID) ([]domainorganization.UserOrganization, error)
+	CreateInvitation(ctx context.Context, params CreateInvitationParams) (Invitation, error)
+	ListInvitationsForEmail(ctx context.Context, email string) ([]Invitation, error)
+	AcceptInvitation(ctx context.Context, params AcceptInvitationParams) (domainorganization.Membership, error)
 	CreateActivityLog(ctx context.Context, params CreateActivityLogParams) (domainactivitylog.Entry, error)
 }
 
@@ -347,11 +380,7 @@ func (s Service) AddMembership(ctx context.Context, input AddMembershipInput) (O
 		return OrganizationMember{}, ErrInvalidMembership
 	}
 
-	status := input.Status
-	if status == "" {
-		status = domainorganization.MembershipStatusInvited
-	}
-	if !isValidStatus(status) {
+	if input.Status != "" && input.Status != domainorganization.MembershipStatusInvited {
 		return OrganizationMember{}, ErrInvalidMembership
 	}
 
@@ -362,55 +391,135 @@ func (s Service) AddMembership(ctx context.Context, input AddMembershipInput) (O
 	if !canManageOrganization(managerMembership.Role) {
 		return OrganizationMember{}, ErrForbiddenOrganization
 	}
-	if input.Role == domainorganization.MembershipRoleOwner && managerMembership.Role != domainorganization.MembershipRoleOwner {
-		return OrganizationMember{}, ErrForbiddenOrganization
+	if input.Role == domainorganization.MembershipRoleOwner {
+		return OrganizationMember{}, ErrOwnerMembershipImmutable
 	}
 
-	user, err := s.resolveUser(ctx, input.UserID, input.Email)
+	inviteEmail, err := s.resolveInvitationEmail(ctx, input.UserID, input.Email)
 	if err != nil {
 		return OrganizationMember{}, err
 	}
 
-	var created domainorganization.Membership
+	var invitation Invitation
 	if err := s.tx.WithinTransaction(ctx, func(repo Repository) error {
-		membership, err := repo.CreateMembership(ctx, CreateMembershipParams{
+		created, err := repo.CreateInvitation(ctx, CreateInvitationParams{
 			OrganizationID:  input.OrganizationID,
-			UserID:          user.ID,
+			Email:           inviteEmail,
 			Role:            input.Role,
-			Status:          status,
-			CreatedByUserID: input.CurrentUser,
+			InvitedByUserID: input.CurrentUser,
 		})
 		if err != nil {
 			return err
 		}
 
-		summary := "Created organization membership"
+		summary := "Created organization invitation"
 		if _, err := repo.CreateActivityLog(ctx, CreateActivityLogParams{
 			OrganizationID: input.OrganizationID,
 			ActorUserID:    &input.CurrentUser,
 			EntityType:     string(domainactivitylog.EntityTypeMembership),
-			EntityID:       membership.ID,
+			EntityID:       created.ID,
 			Action:         domainactivitylog.ActionMembershipCreated,
 			Summary:        &summary,
 			Metadata: map[string]any{
-				"user_id": user.ID.String(),
-				"role":    string(membership.Role),
-				"status":  string(membership.Status),
+				"email":  inviteEmail,
+				"role":   string(created.Role),
+				"status": created.Status,
 			},
 		}); err != nil {
 			return err
 		}
 
-		created = membership
+		invitation = created
 		return nil
 	}); err != nil {
-		return OrganizationMember{}, fmt.Errorf("create membership: %w", err)
+		return OrganizationMember{}, fmt.Errorf("create invitation: %w", err)
 	}
 
 	return OrganizationMember{
-		User:       user,
-		Membership: created,
+		User: domainidentity.User{
+			Email:    invitation.Email,
+			FullName: invitation.Email,
+			IsActive: true,
+		},
+		Membership: domainorganization.Membership{
+			ID:              invitation.ID,
+			OrganizationID:  invitation.OrganizationID,
+			Role:            invitation.Role,
+			Status:          domainorganization.MembershipStatusInvited,
+			CreatedByUserID: invitation.InvitedByUserID,
+		},
 	}, nil
+}
+
+func (s Service) ListInvitations(ctx context.Context, currentUser uuid.UUID) ([]Invitation, error) {
+	if currentUser == uuid.Nil {
+		return nil, ErrInvalidInvitation
+	}
+
+	user, err := s.users.GetUserByID(ctx, currentUser)
+	if err != nil {
+		if errors.Is(err, applicationidentity.ErrUserNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, fmt.Errorf("load invitation user: %w", err)
+	}
+
+	invitations, err := s.repo.ListInvitationsForEmail(ctx, strings.TrimSpace(strings.ToLower(user.Email)))
+	if err != nil {
+		return nil, fmt.Errorf("list invitations: %w", err)
+	}
+
+	return invitations, nil
+}
+
+func (s Service) AcceptInvitation(ctx context.Context, invitationID, currentUser uuid.UUID) (OrganizationMember, error) {
+	if invitationID == uuid.Nil || currentUser == uuid.Nil {
+		return OrganizationMember{}, ErrInvalidInvitation
+	}
+
+	user, err := s.users.GetUserByID(ctx, currentUser)
+	if err != nil {
+		if errors.Is(err, applicationidentity.ErrUserNotFound) {
+			return OrganizationMember{}, ErrUserNotFound
+		}
+		return OrganizationMember{}, fmt.Errorf("load invitation user: %w", err)
+	}
+
+	var membership domainorganization.Membership
+	if err := s.tx.WithinTransaction(ctx, func(repo Repository) error {
+		accepted, err := repo.AcceptInvitation(ctx, AcceptInvitationParams{
+			InvitationID: invitationID,
+			UserID:       currentUser,
+			Email:        strings.TrimSpace(strings.ToLower(user.Email)),
+		})
+		if err != nil {
+			return err
+		}
+
+		summary := "Accepted organization invitation"
+		if _, err := repo.CreateActivityLog(ctx, CreateActivityLogParams{
+			OrganizationID: accepted.OrganizationID,
+			ActorUserID:    &currentUser,
+			EntityType:     string(domainactivitylog.EntityTypeMembership),
+			EntityID:       accepted.ID,
+			Action:         domainactivitylog.ActionMembershipUpdated,
+			Summary:        &summary,
+			Metadata: map[string]any{
+				"user_id": currentUser.String(),
+				"role":    string(accepted.Role),
+				"status":  string(accepted.Status),
+			},
+		}); err != nil {
+			return err
+		}
+
+		membership = accepted
+		return nil
+	}); err != nil {
+		return OrganizationMember{}, fmt.Errorf("accept invitation: %w", err)
+	}
+
+	return OrganizationMember{User: user, Membership: membership}, nil
 }
 
 func (s Service) UpdateMembership(ctx context.Context, input UpdateMembershipInput) (OrganizationMember, error) {
@@ -447,8 +556,8 @@ func (s Service) UpdateMembership(ctx context.Context, input UpdateMembershipInp
 			if !isValidRole(*input.Role) {
 				return ErrInvalidMembership
 			}
-			if *input.Role == domainorganization.MembershipRoleOwner && managerMembership.Role != domainorganization.MembershipRoleOwner {
-				return ErrForbiddenOrganization
+			if *input.Role == domainorganization.MembershipRoleOwner {
+				return ErrOwnerMembershipImmutable
 			}
 			if updated.Role != *input.Role {
 				updated, err = repo.UpdateMembershipRole(ctx, input.OrganizationID, input.TargetUserID, *input.Role)
@@ -547,12 +656,12 @@ func (s Service) TransferOwnership(ctx context.Context, input TransferOwnershipI
 			return ErrInvalidOwnershipTransfer
 		}
 
-		updatedTarget, err = repo.UpdateMembershipRole(ctx, input.OrganizationID, input.TargetUserID, domainorganization.MembershipRoleOwner)
+		updatedCurrent, err = repo.UpdateMembershipRole(ctx, input.OrganizationID, input.CurrentUser, newRole)
 		if err != nil {
 			return err
 		}
 
-		updatedCurrent, err = repo.UpdateMembershipRole(ctx, input.OrganizationID, input.CurrentUser, newRole)
+		updatedTarget, err = repo.UpdateMembershipRole(ctx, input.OrganizationID, input.TargetUserID, domainorganization.MembershipRoleOwner)
 		if err != nil {
 			return err
 		}
@@ -723,6 +832,26 @@ func (s Service) resolveUser(ctx context.Context, userID *uuid.UUID, email strin
 		return user, nil
 	default:
 		return domainidentity.User{}, ErrInvalidMembership
+	}
+}
+
+func (s Service) resolveInvitationEmail(ctx context.Context, userID *uuid.UUID, email string) (string, error) {
+	switch {
+	case userID != nil && *userID != uuid.Nil:
+		user, err := s.users.GetUserByID(ctx, *userID)
+		if err != nil {
+			if errors.Is(err, applicationidentity.ErrUserNotFound) {
+				return "", ErrUserNotFound
+			}
+
+			return "", fmt.Errorf("load invitation user by id: %w", err)
+		}
+
+		return strings.TrimSpace(strings.ToLower(user.Email)), nil
+	case strings.TrimSpace(email) != "":
+		return strings.TrimSpace(strings.ToLower(email)), nil
+	default:
+		return "", ErrInvalidInvitation
 	}
 }
 

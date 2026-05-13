@@ -520,6 +520,58 @@ tbody tr:hover {
   text-align: right;
 }
 
+.workflow-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.workflow-actions p,
+.timeline-item span,
+.timeline-item time,
+.filter-bar span {
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.timeline-list {
+  display: grid;
+  gap: 10px;
+}
+
+.timeline-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border-left: 3px solid var(--primary);
+  background: var(--surface-soft);
+  padding: 12px 14px;
+}
+
+.timeline-item strong,
+.timeline-item span {
+  display: block;
+}
+
+.filter-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.filter-bar label {
+  display: grid;
+  gap: 6px;
+  font-weight: 800;
+}
+
+.comparison-prices .best-price {
+  color: var(--positive);
+  font-weight: 800;
+}
+
 .inline-control {
   min-width: 260px;
 }
@@ -714,7 +766,8 @@ tbody tr:hover {
   }
 
   .form-grid,
-  .inline-edit {
+  .inline-edit,
+  .filter-bar {
     grid-template-columns: 1fr;
   }
 

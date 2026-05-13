@@ -1,24 +1,55 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 
+import { useAuth } from "@/features/auth/auth-context";
 import { useOrganization } from "@/features/organizations/organization-context";
+import { api } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/Button";
 import { DataTable } from "@/shared/components/ui/DataTable";
 import { Notice } from "@/shared/components/ui/Notice";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { formatDateTime } from "@/shared/lib/format";
+import type { ID, OrganizationInvitation } from "@/shared/types/api";
 
 export function OrganizationsPage() {
+  const { token } = useAuth();
   const {
     organizations,
     activeOrganizationId,
     selectOrganization,
     createOrganization,
+    refreshOrganizations,
     error,
     isLoading,
   } = useOrganization();
   const [formError, setFormError] = useState<string | null>(null);
+  const [invitationError, setInvitationError] = useState<string | null>(null);
+  const [invitations, setInvitations] = useState<OrganizationInvitation[]>([]);
+  const [isLoadingInvitations, setIsLoadingInvitations] = useState(false);
+  const [acceptingInvitationId, setAcceptingInvitationId] = useState<ID | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const loadInvitations = useCallback(async () => {
+    if (!token) {
+      setInvitations([]);
+      return;
+    }
+
+    setIsLoadingInvitations(true);
+    setInvitationError(null);
+    try {
+      const response = await api.listInvitations(token);
+      setInvitations(response.invitations);
+    } catch (err) {
+      setInvitationError(err instanceof Error ? err.message : "Unable to load invitations");
+    } finally {
+      setIsLoadingInvitations(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadInvitations();
+  }, [loadInvitations]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,6 +72,22 @@ export function OrganizationsPage() {
     }
   }
 
+  async function handleAcceptInvitation(invitationId: ID) {
+    if (!token) return;
+
+    setInvitationError(null);
+    setAcceptingInvitationId(invitationId);
+    try {
+      await api.acceptInvitation(token, invitationId);
+      await refreshOrganizations();
+      await loadInvitations();
+    } catch (err) {
+      setInvitationError(err instanceof Error ? err.message : "Unable to accept invitation");
+    } finally {
+      setAcceptingInvitationId(null);
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -51,8 +98,39 @@ export function OrganizationsPage() {
 
       {error ? <Notice title="Unable to load organizations" tone="danger">{error}</Notice> : null}
       {formError ? <Notice title="Unable to create organization" tone="danger">{formError}</Notice> : null}
+      {invitationError ? <Notice title="Invitation action failed" tone="danger">{invitationError}</Notice> : null}
 
       <section className="content-grid">
+        <div className="panel span-12">
+          <div className="panel-heading">
+            <h2>Pending invitations</h2>
+            <span>{isLoadingInvitations ? "Loading" : `${invitations.length} pending`}</span>
+          </div>
+          <DataTable
+            rows={invitations}
+            getRowKey={(row) => row.id}
+            emptyLabel="No pending organization invitations."
+            columns={[
+              { key: "organization", header: "Organization", render: (row) => row.organization_name },
+              { key: "role", header: "Role", render: (row) => <StatusBadge status={row.role} /> },
+              { key: "expires", header: "Expires", render: (row) => formatDateTime(row.expires_at) },
+              {
+                key: "accept",
+                header: "Action",
+                render: (row) => (
+                  <button
+                    type="button"
+                    disabled={acceptingInvitationId === row.id}
+                    onClick={() => void handleAcceptInvitation(row.id)}
+                  >
+                    {acceptingInvitationId === row.id ? "Accepting" : "Accept"}
+                  </button>
+                ),
+              },
+            ]}
+          />
+        </div>
+
         <div className="panel span-8">
           <div className="panel-heading">
             <h2>My organizations</h2>

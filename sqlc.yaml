@@ -3,6 +3,8 @@ sql:
   - engine: "postgresql"
     schema:
       - "db/migrations/000001_init_schema.up.sql"
+      - "db/migrations/000002_harden_schema_integrity.up.sql"
+      - "db/migrations/000003_add_membership_invitations.up.sql"
     queries:
       - "db/queries"
     gen:

@@ -10,21 +10,30 @@ import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useTenantResource } from "@/shared/hooks/useTenantResource";
 import { formatDateTime } from "@/shared/lib/format";
+import { canManageProcurement } from "@/shared/lib/permissions";
 import type { Quotation, RFQ } from "@/shared/types/api";
 
 export function QuotationsPage() {
   const { token } = useAuth();
-  const { activeOrganizationId } = useOrganization();
+  const { activeOrganization, activeOrganizationId } = useOrganization();
+  const canManage = canManageProcurement(activeOrganization?.role);
   const rfqLoader = useMemo(
     () => async (tokenValue: string, organizationId: string) =>
       (await api.listRFQs(tokenValue, organizationId)).rfqs,
     [],
   );
-  const { data: rfqs, error: rfqError } = useTenantResource<RFQ[]>(rfqLoader);
+  const { data: rfqs, error: rfqError } = useTenantResource<RFQ[]>(rfqLoader, canManage);
   const [selectedRFQId, setSelectedRFQId] = useState("");
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const visibleQuotations = quotations.filter((quotation) => {
+    const matchesStatus = statusFilter === "all" || quotation.status === statusFilter;
+    const matchesSearch = (quotation.vendor_name ?? "").toLowerCase().includes(search.toLowerCase());
+    return matchesStatus && matchesSearch;
+  });
 
   useEffect(() => {
     if (!selectedRFQId && rfqs?.[0]) {
@@ -34,7 +43,7 @@ export function QuotationsPage() {
 
   useEffect(() => {
     async function loadQuotations() {
-      if (!token || !activeOrganizationId || !selectedRFQId) {
+      if (!canManage || !token || !activeOrganizationId || !selectedRFQId) {
         setQuotations([]);
         return;
       }
@@ -52,7 +61,7 @@ export function QuotationsPage() {
     }
 
     void loadQuotations();
-  }, [activeOrganizationId, selectedRFQId, token]);
+  }, [activeOrganizationId, canManage, selectedRFQId, token]);
 
   return (
     <>
@@ -62,10 +71,15 @@ export function QuotationsPage() {
         description="Quotation lists are scoped to a specific RFQ."
       />
 
-      {rfqError ? <Notice title="Unable to load RFQs" tone="danger">{rfqError}</Notice> : null}
+      {!canManage ? (
+        <Notice title="Quotations unavailable" tone="danger">
+          Your current organization role cannot manage quotations.
+        </Notice>
+      ) : null}
+      {canManage && rfqError ? <Notice title="Unable to load RFQs" tone="danger">{rfqError}</Notice> : null}
       {error ? <Notice title="Unable to load quotations" tone="danger">{error}</Notice> : null}
 
-      <section className="panel">
+      {canManage ? <section className="panel">
         <div className="panel-heading">
           <h2>RFQ quotations</h2>
           <label className="inline-control">
@@ -79,8 +93,27 @@ export function QuotationsPage() {
             </select>
           </label>
         </div>
+        <div className="filter-bar" aria-label="Quotation filters">
+          <label>
+            <span>Status</span>
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+              <option value="all">All statuses</option>
+              <option value="draft">Draft</option>
+              <option value="submitted">Submitted</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </label>
+          <label>
+            <span>Search</span>
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Vendor name" />
+          </label>
+          <div className="inline-control">
+            <span>Visible</span>
+            <strong>{visibleQuotations.length} of {quotations.length}</strong>
+          </div>
+        </div>
         <DataTable
-          rows={quotations}
+          rows={visibleQuotations}
           getRowKey={(row) => row.id}
           emptyLabel={selectedRFQId ? "No quotations are available for this RFQ." : "Create an RFQ before reviewing quotations."}
           columns={[
@@ -93,7 +126,7 @@ export function QuotationsPage() {
           ]}
         />
         {isLoading ? <p className="empty-copy">Loading quotations</p> : null}
-      </section>
+      </section> : null}
     </>
   );
 }

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { useAuth } from "@/features/auth/auth-context";
+import { useOrganization } from "@/features/organizations/organization-context";
 import { api } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/Button";
 import { DataTable } from "@/shared/components/ui/DataTable";
@@ -10,10 +12,14 @@ import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { useTenantResource } from "@/shared/hooks/useTenantResource";
 import { formatAmount, formatDateTime } from "@/shared/lib/format";
+import { canCreateRequest, canWriteOwnRequest } from "@/shared/lib/permissions";
 import type { ProcurementRequest } from "@/shared/types/api";
 
 export function RequestsPage() {
   const tenant = useTenantParams();
+  const { user } = useAuth();
+  const { activeOrganization } = useOrganization();
+  const canCreate = canCreateRequest(activeOrganization?.role);
   const [actionError, setActionError] = useState<string | null>(null);
   const [submittingRequestId, setSubmittingRequestId] = useState<string | null>(null);
   const loader = useMemo(
@@ -23,6 +29,13 @@ export function RequestsPage() {
   );
   const { data, isLoading, error, reload } = useTenantResource<ProcurementRequest[]>(loader);
   const requests = data ?? [];
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const visibleRequests = requests.filter((request) => {
+    const matchesStatus = statusFilter === "all" || request.status === statusFilter;
+    const matchesSearch = request.title.toLowerCase().includes(search.toLowerCase());
+    return matchesStatus && matchesSearch;
+  });
 
   async function submitDraft(requestId: string) {
     if (!tenant) {
@@ -48,7 +61,7 @@ export function RequestsPage() {
         eyebrow="Demand intake"
         title="Procurement requests"
         description="Draft, submit, review, and track internal purchasing demand."
-        action={<Link className="button button-primary link-button" to="/app/requests/new">New request</Link>}
+        action={canCreate ? <Link className="button button-primary link-button" to="/app/requests/new">New request</Link> : null}
       />
 
       {error ? <Notice title="Unable to load requests" tone="danger">{error}</Notice> : null}
@@ -57,10 +70,27 @@ export function RequestsPage() {
       <section className="panel">
         <div className="panel-heading">
           <h2>Requests</h2>
-          <span>{isLoading ? "Loading" : `${requests.length} total`}</span>
+          <span>{isLoading ? "Loading" : `${visibleRequests.length} of ${requests.length} total`}</span>
+        </div>
+        <div className="filter-bar" aria-label="Request filters">
+          <label>
+            <span>Status</span>
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+              <option value="all">All statuses</option>
+              <option value="draft">Draft</option>
+              <option value="submitted">Submitted</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </label>
+          <label>
+            <span>Search</span>
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Request title" />
+          </label>
         </div>
         <DataTable
-          rows={requests}
+          rows={visibleRequests}
           getRowKey={(row) => row.id}
           emptyLabel="No procurement requests are available for this organization."
           columns={[
@@ -75,25 +105,27 @@ export function RequestsPage() {
             {
               key: "actions",
               header: "Actions",
-              render: (row) =>
-                row.status === "draft" ? (
+              render: (row) => {
+                const canSubmit = row.status === "draft" && canWriteOwnRequest(activeOrganization?.role, row.requester_user_id, user?.id);
+                return row.status === "draft" ? (
                   <div className="row-actions">
                     <Link className="button button-secondary link-button" to={`/app/requests/${row.id}`}>
-                      Resume editing
+                      {canSubmit ? "Resume editing" : "View"}
                     </Link>
-                    <Button
+                    {canSubmit ? <Button
                       disabled={submittingRequestId === row.id}
                       onClick={() => void submitDraft(row.id)}
                       type="button"
                     >
                       {submittingRequestId === row.id ? "Submitting" : "Submit"}
-                    </Button>
+                    </Button> : null}
                   </div>
                 ) : (
                   <Link className="button button-secondary link-button" to={`/app/requests/${row.id}`}>
                     View
                   </Link>
-                ),
+                );
+              },
             },
           ]}
         />

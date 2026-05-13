@@ -1,6 +1,7 @@
 import { FormEvent, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { useOrganization } from "@/features/organizations/organization-context";
 import { api } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/Button";
 import { Notice } from "@/shared/components/ui/Notice";
@@ -8,10 +9,13 @@ import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { useTenantResource } from "@/shared/hooks/useTenantResource";
 import { compactRecord, formString } from "@/shared/lib/form";
+import { canManageProcurement } from "@/shared/lib/permissions";
 import type { ProcurementRequest } from "@/shared/types/api";
 
 export function NewRFQPage() {
   const tenant = useTenantParams();
+  const { activeOrganization } = useOrganization();
+  const canManage = canManageProcurement(activeOrganization?.role);
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const loader = useMemo(
@@ -19,7 +23,7 @@ export function NewRFQPage() {
       (await api.listProcurementRequests(token, organizationId, "approved")).procurement_requests,
     [],
   );
-  const { data: requests } = useTenantResource<ProcurementRequest[]>(loader);
+  const { data: requests } = useTenantResource<ProcurementRequest[]>(loader, canManage);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,8 +55,13 @@ export function NewRFQPage() {
   return (
     <>
       <PageHeader eyebrow="Sourcing" title="New RFQ" description="Create an RFQ from an approved procurement request." />
+      {!canManage ? (
+        <Notice title="RFQ creation unavailable" tone="danger">
+          Your current organization role cannot create RFQs.
+        </Notice>
+      ) : null}
       {error ? <Notice title="Unable to create RFQ" tone="danger">{error}</Notice> : null}
-      <form className="panel form-grid" onSubmit={handleSubmit}>
+      {canManage ? <form className="panel form-grid" onSubmit={handleSubmit}>
         <label className="wide-field">
           <span>Approved request</span>
           <select name="procurement_request_id" required>
@@ -79,7 +88,7 @@ export function NewRFQPage() {
         <div className="form-actions wide-field">
           <Button type="submit">Create RFQ</Button>
         </div>
-      </form>
+      </form> : null}
     </>
   );
 }

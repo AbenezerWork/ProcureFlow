@@ -65,6 +65,14 @@ func (stubOrganizationHandler) TransferOwnership(w http.ResponseWriter, _ *http.
 	w.WriteHeader(http.StatusOK)
 }
 
+func (stubOrganizationHandler) ListInvitations(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusOK)
+}
+
+func (stubOrganizationHandler) AcceptInvitation(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusOK)
+}
+
 type stubVendorHandler struct{}
 
 func (stubVendorHandler) Create(w http.ResponseWriter, _ *http.Request) {

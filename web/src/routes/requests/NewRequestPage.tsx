@@ -5,11 +5,14 @@ import { api } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/Button";
 import { Notice } from "@/shared/components/ui/Notice";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
+import { useOrganization } from "@/features/organizations/organization-context";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { compactRecord, formString } from "@/shared/lib/form";
+import { canCreateRequest } from "@/shared/lib/permissions";
 
 export function NewRequestPage() {
   const tenant = useTenantParams();
+  const { activeOrganization } = useOrganization();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -55,8 +58,13 @@ export function NewRequestPage() {
         title="New request"
         description="Create a draft procurement request before adding line items and submitting it."
       />
+      {!canCreateRequest(activeOrganization?.role) ? (
+        <Notice title="Request creation unavailable" tone="danger">
+          Your current organization role cannot create procurement requests.
+        </Notice>
+      ) : null}
       {error ? <Notice title="Unable to create request" tone="danger">{error}</Notice> : null}
-      <form className="panel form-grid" onSubmit={handleSubmit}>
+      {canCreateRequest(activeOrganization?.role) ? <form className="panel form-grid" onSubmit={handleSubmit}>
         <label>
           <span>Title</span>
           <input name="title" required />
@@ -82,7 +90,7 @@ export function NewRequestPage() {
             {isSubmitting ? "Creating" : "Create request"}
           </Button>
         </div>
-      </form>
+      </form> : null}
     </>
   );
 }

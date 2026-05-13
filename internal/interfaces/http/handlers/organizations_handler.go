@@ -24,6 +24,8 @@ type OrganizationService interface {
 	AddMembership(ctx context.Context, input applicationorganization.AddMembershipInput) (applicationorganization.OrganizationMember, error)
 	UpdateMembership(ctx context.Context, input applicationorganization.UpdateMembershipInput) (applicationorganization.OrganizationMember, error)
 	TransferOwnership(ctx context.Context, input applicationorganization.TransferOwnershipInput) (applicationorganization.OwnershipTransferResult, error)
+	ListInvitations(ctx context.Context, currentUser uuid.UUID) ([]applicationorganization.Invitation, error)
+	AcceptInvitation(ctx context.Context, invitationID, currentUser uuid.UUID) (applicationorganization.OrganizationMember, error)
 }
 
 type OrganizationHandler struct {
@@ -220,6 +222,49 @@ func (h *OrganizationHandler) CreateMembership(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusCreated, organizationMemberResponse(member))
 }
 
+func (h *OrganizationHandler) ListInvitations(w http.ResponseWriter, r *http.Request) {
+	currentUser, ok := httpmiddleware.AuthenticatedUserID(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "missing authenticated user")
+		return
+	}
+
+	invitations, err := h.service.ListInvitations(r.Context(), currentUser)
+	if err != nil {
+		writeOrganizationError(w, err, "list organization invitations")
+		return
+	}
+
+	response := make([]map[string]any, 0, len(invitations))
+	for _, invitation := range invitations {
+		response = append(response, invitationResponse(invitation))
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"invitations": response})
+}
+
+func (h *OrganizationHandler) AcceptInvitation(w http.ResponseWriter, r *http.Request) {
+	currentUser, ok := httpmiddleware.AuthenticatedUserID(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "missing authenticated user")
+		return
+	}
+
+	invitationID, err := uuid.Parse(chi.URLParam(r, "invitationID"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid invitation_id")
+		return
+	}
+
+	member, err := h.service.AcceptInvitation(r.Context(), invitationID, currentUser)
+	if err != nil {
+		writeOrganizationError(w, err, "accept organization invitation")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, organizationMemberResponse(member))
+}
+
 func (h *OrganizationHandler) UpdateMembership(w http.ResponseWriter, r *http.Request) {
 	currentUser, organizationID, ok := authenticatedOrganizationRequest(w, r)
 	if !ok {
@@ -326,6 +371,20 @@ func ownershipTransferResponse(result applicationorganization.OwnershipTransferR
 	}
 }
 
+func invitationResponse(invitation applicationorganization.Invitation) map[string]any {
+	return map[string]any{
+		"id":                 invitation.ID,
+		"organization_id":    invitation.OrganizationID,
+		"organization_name":  invitation.OrganizationName,
+		"email":              invitation.Email,
+		"role":               string(invitation.Role),
+		"status":             invitation.Status,
+		"invited_by_user_id": invitation.InvitedByUserID,
+		"expires_at":         invitation.ExpiresAt,
+		"created_at":         invitation.CreatedAt,
+	}
+}
+
 func userOrganizationResponse(userOrganization domainorganization.UserOrganization) map[string]any {
 	return map[string]any{
 		"organization": organizationResponse(userOrganization.Organization),
@@ -399,10 +458,12 @@ func writeOrganizationError(w http.ResponseWriter, err error, fallback string) {
 	switch {
 	case errors.Is(err, applicationorganization.ErrInvalidOrganization),
 		errors.Is(err, applicationorganization.ErrInvalidMembership),
+		errors.Is(err, applicationorganization.ErrInvalidInvitation),
 		errors.Is(err, applicationorganization.ErrInvalidOwnershipTransfer):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, applicationorganization.ErrOrganizationNotFound),
 		errors.Is(err, applicationorganization.ErrMembershipNotFound),
+		errors.Is(err, applicationorganization.ErrInvitationNotFound),
 		errors.Is(err, applicationorganization.ErrUserNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, applicationorganization.ErrForbiddenOrganization),
@@ -410,7 +471,8 @@ func writeOrganizationError(w http.ResponseWriter, err error, fallback string) {
 		errors.Is(err, applicationorganization.ErrCannotModifyOwnMembership):
 		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, applicationorganization.ErrOrganizationSlugTaken),
-		errors.Is(err, applicationorganization.ErrMembershipAlreadyExists):
+		errors.Is(err, applicationorganization.ErrMembershipAlreadyExists),
+		errors.Is(err, applicationorganization.ErrInvitationAlreadyExists):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, fallback)

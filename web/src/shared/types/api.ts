@@ -71,6 +71,18 @@ export type OrganizationMember = {
   membership: Membership;
 };
 
+export type OrganizationInvitation = {
+  id: ID;
+  organization_id: ID;
+  organization_name: string;
+  email: string;
+  role: MembershipRole;
+  status: "pending" | "accepted" | "revoked";
+  invited_by_user_id: ID;
+  expires_at: string;
+  created_at: string;
+};
+
 export type ProcurementRequestStatus =
   | "draft"
   | "submitted"

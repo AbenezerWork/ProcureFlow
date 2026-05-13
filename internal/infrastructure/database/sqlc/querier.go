@@ -11,6 +11,7 @@ import (
 )
 
 type Querier interface {
+	AcceptOrganizationInvitation(ctx context.Context, arg AcceptOrganizationInvitationParams) (AcceptOrganizationInvitationRow, error)
 	ApproveProcurementRequest(ctx context.Context, arg ApproveProcurementRequestParams) (ProcurementRequest, error)
 	ArchiveVendor(ctx context.Context, arg ArchiveVendorParams) (Vendor, error)
 	AttachVendorToRFQ(ctx context.Context, arg AttachVendorToRFQParams) (RfqVendor, error)
@@ -20,6 +21,7 @@ type Querier interface {
 	CompareRFQQuotations(ctx context.Context, arg CompareRFQQuotationsParams) ([]CompareRFQQuotationsRow, error)
 	CreateActivityLog(ctx context.Context, arg CreateActivityLogParams) (ActivityLog, error)
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error)
+	CreateOrganizationInvitation(ctx context.Context, arg CreateOrganizationInvitationParams) (CreateOrganizationInvitationRow, error)
 	CreateOrganizationMembership(ctx context.Context, arg CreateOrganizationMembershipParams) (OrganizationMembership, error)
 	CreateProcurementRequest(ctx context.Context, arg CreateProcurementRequestParams) (ProcurementRequest, error)
 	CreateProcurementRequestItem(ctx context.Context, arg CreateProcurementRequestItemParams) (ProcurementRequestItem, error)
@@ -45,6 +47,7 @@ type Querier interface {
 	GetVendorByID(ctx context.Context, arg GetVendorByIDParams) (Vendor, error)
 	ListActivityLogsByEntity(ctx context.Context, arg ListActivityLogsByEntityParams) ([]ActivityLog, error)
 	ListApprovalInboxRequests(ctx context.Context, organizationID uuid.UUID) ([]ProcurementRequest, error)
+	ListOrganizationInvitationsForEmail(ctx context.Context, lower string) ([]ListOrganizationInvitationsForEmailRow, error)
 	ListOrganizationMemberships(ctx context.Context, organizationID uuid.UUID) ([]OrganizationMembership, error)
 	ListProcurementRequestItems(ctx context.Context, arg ListProcurementRequestItemsParams) ([]ProcurementRequestItem, error)
 	ListProcurementRequests(ctx context.Context, arg ListProcurementRequestsParams) ([]ProcurementRequest, error)

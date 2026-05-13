@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
+import { useOrganization } from "@/features/organizations/organization-context";
 import { api } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/Button";
 import { DataTable } from "@/shared/components/ui/DataTable";
@@ -10,12 +11,15 @@ import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { compactRecord, formNumber, formString } from "@/shared/lib/form";
 import { formatDateTime } from "@/shared/lib/format";
-import type { Quotation, QuotationItem } from "@/shared/types/api";
+import { canManageProcurement } from "@/shared/lib/permissions";
+import type { Quotation, QuotationItem, RFQ } from "@/shared/types/api";
 
 export function QuotationDetailPage() {
   const { rfqId = "", quotationId = "" } = useParams();
   const tenant = useTenantParams();
+  const { activeOrganization } = useOrganization();
   const [quotation, setQuotation] = useState<Quotation | null>(null);
+  const [rfq, setRFQ] = useState<RFQ | null>(null);
   const [items, setItems] = useState<QuotationItem[]>([]);
   const [rejectionReason, setRejectionReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +32,9 @@ export function QuotationDetailPage() {
         api.getQuotation(tenant.token, tenant.tenantId, rfqId, quotationId),
         api.listQuotationItems(tenant.token, tenant.tenantId, rfqId, quotationId),
       ]);
+      const nextRFQ = await api.getRFQ(tenant.token, tenant.tenantId, rfqId);
       setQuotation(nextQuotation);
+      setRFQ(nextRFQ);
       setItems(nextItems.items);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load quotation");
@@ -41,7 +47,7 @@ export function QuotationDetailPage() {
 
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenant || !quotation) return;
+    if (!tenant || !quotation || !canManageProcurement(activeOrganization?.role)) return;
     const formData = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -70,7 +76,7 @@ export function QuotationDetailPage() {
   }
 
   async function submit() {
-    if (!tenant || !quotation) return;
+    if (!tenant || !quotation || !canManageProcurement(activeOrganization?.role)) return;
     setError(null);
     try {
       setQuotation(await api.submitQuotation(tenant.token, tenant.tenantId, rfqId, quotation.id));
@@ -81,7 +87,7 @@ export function QuotationDetailPage() {
   }
 
   async function reject() {
-    if (!tenant || !quotation) return;
+    if (!tenant || !quotation || !canManageProcurement(activeOrganization?.role)) return;
     setError(null);
     try {
       setQuotation(await api.rejectQuotation(tenant.token, tenant.tenantId, rfqId, quotation.id, rejectionReason || undefined));
@@ -93,7 +99,7 @@ export function QuotationDetailPage() {
 
   async function updateItem(event: FormEvent<HTMLFormElement>, itemId: string) {
     event.preventDefault();
-    if (!tenant || !quotation) return;
+    if (!tenant || !quotation || !canManageProcurement(activeOrganization?.role)) return;
     const formData = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -123,6 +129,10 @@ export function QuotationDetailPage() {
       </>
     );
   }
+
+  const canManage = canManageProcurement(activeOrganization?.role);
+  const canEditDraft = canManage && quotation.status === "draft" && rfq?.status === "published";
+  const canReject = canManage && quotation.status !== "rejected" && (rfq?.status === "published" || rfq?.status === "closed" || rfq?.status === "evaluated");
 
   return (
     <>
@@ -156,22 +166,22 @@ export function QuotationDetailPage() {
             <input name="notes" defaultValue={quotation.notes ?? ""} />
           </label>
           <div className="form-actions wide-field">
-            <Button type="submit">Save quotation</Button>
+            <Button disabled={!canEditDraft} type="submit">Save quotation</Button>
           </div>
         </form>
 
-        <div className="panel form-stack span-4">
+        {canManage ? <div className="panel form-stack span-4">
           <div className="panel-heading">
             <h2>Actions</h2>
           </div>
-          <Button variant="secondary" onClick={() => void submit()}>Submit</Button>
+          <Button disabled={!canEditDraft} variant="secondary" onClick={() => void submit()}>Submit</Button>
           <input
             value={rejectionReason}
             onChange={(event) => setRejectionReason(event.target.value)}
             placeholder="Rejection reason"
           />
-          <Button variant="danger" onClick={() => void reject()}>Reject</Button>
-        </div>
+          <Button disabled={!canReject} variant="danger" onClick={() => void reject()}>Reject</Button>
+        </div> : null}
       </section>
 
       <section className="panel">
@@ -195,7 +205,7 @@ export function QuotationDetailPage() {
                   <input name="unit_price" defaultValue={row.unit_price} aria-label="Unit price" />
                   <input name="delivery_days" type="number" min="0" defaultValue={row.delivery_days ?? ""} aria-label="Delivery days" />
                   <input name="notes" defaultValue={row.notes ?? ""} aria-label="Notes" />
-                  <button type="submit">Save</button>
+                  <button disabled={!canEditDraft} type="submit">Save</button>
                 </form>
               ),
             },

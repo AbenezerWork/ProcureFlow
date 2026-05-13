@@ -1,21 +1,24 @@
 import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { useOrganization } from "@/features/organizations/organization-context";
 import { api } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/Button";
 import { Notice } from "@/shared/components/ui/Notice";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { compactRecord, formString } from "@/shared/lib/form";
+import { canManageProcurement } from "@/shared/lib/permissions";
 
 export function NewVendorPage() {
   const tenant = useTenantParams();
+  const { activeOrganization } = useOrganization();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenant) return;
+    if (!tenant || !canManageProcurement(activeOrganization?.role)) return;
     const formData = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -41,8 +44,13 @@ export function NewVendorPage() {
   return (
     <>
       <PageHeader eyebrow="Supplier base" title="New vendor" description="Create a vendor record for sourcing events." />
+      {!canManageProcurement(activeOrganization?.role) ? (
+        <Notice title="Vendor creation unavailable" tone="danger">
+          Your current organization role cannot create vendors.
+        </Notice>
+      ) : null}
       {error ? <Notice title="Unable to create vendor" tone="danger">{error}</Notice> : null}
-      <VendorForm onSubmit={handleSubmit} submitLabel="Create vendor" />
+      {canManageProcurement(activeOrganization?.role) ? <VendorForm onSubmit={handleSubmit} submitLabel="Create vendor" /> : null}
     </>
   );
 }

@@ -23,6 +23,8 @@ type OrganizationRoutes interface {
 	CreateMembership(http.ResponseWriter, *http.Request)
 	UpdateMembership(http.ResponseWriter, *http.Request)
 	TransferOwnership(http.ResponseWriter, *http.Request)
+	ListInvitations(http.ResponseWriter, *http.Request)
+	AcceptInvitation(http.ResponseWriter, *http.Request)
 }
 
 type VendorRoutes interface {
@@ -121,6 +123,8 @@ func New(
 
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware)
+			r.Get("/invitations", organizationHandler.ListInvitations)
+			r.Post("/invitations/{invitationID}/accept", organizationHandler.AcceptInvitation)
 			r.Route("/organizations", func(r chi.Router) {
 				r.Get("/", organizationHandler.ListMine)
 				r.Post("/", organizationHandler.Create)

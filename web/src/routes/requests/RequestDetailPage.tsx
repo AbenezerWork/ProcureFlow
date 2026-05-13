@@ -1,7 +1,10 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
+import { useAuth } from "@/features/auth/auth-context";
+import { useOrganization } from "@/features/organizations/organization-context";
 import { api } from "@/shared/api/client";
+import { ActivityTimeline } from "@/shared/components/activity/ActivityTimeline";
 import { Button } from "@/shared/components/ui/Button";
 import { DataTable } from "@/shared/components/ui/DataTable";
 import { Notice } from "@/shared/components/ui/Notice";
@@ -10,11 +13,14 @@ import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { compactRecord, formString } from "@/shared/lib/form";
 import { formatAmount, formatDateTime } from "@/shared/lib/format";
+import { canAccessApprovals, canManageProcurement, canWriteOwnRequest, canWriteRequest } from "@/shared/lib/permissions";
 import type { ProcurementItem, ProcurementRequest } from "@/shared/types/api";
 
 export function RequestDetailPage() {
   const { requestId = "" } = useParams();
   const tenant = useTenantParams();
+  const { user } = useAuth();
+  const { activeOrganization } = useOrganization();
   const [request, setRequest] = useState<ProcurementRequest | null>(null);
   const [items, setItems] = useState<ProcurementItem[]>([]);
   const [decisionComment, setDecisionComment] = useState("");
@@ -55,7 +61,7 @@ export function RequestDetailPage() {
 
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenant || !request) return;
+    if (!tenant || !request || !canWriteRequest(activeOrganization?.role, request.requester_user_id, user?.id)) return;
     const form = event.currentTarget;
     const formData = new FormData(form);
     await mutate(() =>
@@ -76,7 +82,7 @@ export function RequestDetailPage() {
 
   async function handleCreateItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenant || !request) return;
+    if (!tenant || !request || !canWriteRequest(activeOrganization?.role, request.requester_user_id, user?.id)) return;
     const form = event.currentTarget;
     const formData = new FormData(form);
     setError(null);
@@ -97,7 +103,7 @@ export function RequestDetailPage() {
   }
 
   async function deleteItem(itemId: string) {
-    if (!tenant || !request) return;
+    if (!tenant || !request || !canWriteRequest(activeOrganization?.role, request.requester_user_id, user?.id)) return;
     setError(null);
     try {
       await api.deleteProcurementRequestItem(tenant.token, tenant.tenantId, request.id, itemId);
@@ -109,7 +115,7 @@ export function RequestDetailPage() {
 
   async function updateItem(event: FormEvent<HTMLFormElement>, itemId: string) {
     event.preventDefault();
-    if (!tenant || !request) return;
+    if (!tenant || !request || !canWriteRequest(activeOrganization?.role, request.requester_user_id, user?.id)) return;
     const formData = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -131,6 +137,13 @@ export function RequestDetailPage() {
       setError(err instanceof Error ? err.message : "Unable to update item");
     }
   }
+
+  const activeRole = activeOrganization?.role;
+  const canWriteThisRequest = canWriteRequest(activeRole, request?.requester_user_id, user?.id);
+  const canEditDraft = request?.status === "draft" && canWriteThisRequest;
+  const canSubmit = request?.status === "draft" && items.length > 0 && canWriteOwnRequest(activeRole, request?.requester_user_id, user?.id);
+  const canDecide = request?.status === "submitted" && canAccessApprovals(activeRole);
+  const canCancel = (request?.status === "draft" || request?.status === "submitted") && canWriteThisRequest;
 
   if (!request) {
     return (
@@ -178,31 +191,52 @@ export function RequestDetailPage() {
             <input name="justification" defaultValue={request.justification ?? ""} />
           </label>
           <div className="form-actions wide-field">
-            <Button type="submit">Save request</Button>
+            <Button disabled={!canEditDraft} type="submit">Save request</Button>
           </div>
         </form>
 
-        <div className="panel form-stack span-4">
+        <div className="panel workflow-actions span-4">
           <div className="panel-heading">
-            <h2>Lifecycle</h2>
+            <h2>Next step</h2>
           </div>
-          <Button variant="secondary" onClick={() => void mutate(() => api.submitProcurementRequest(tenant!.token, tenant!.tenantId, request.id))}>
-            Submit
-          </Button>
-          <input
-            value={decisionComment}
-            onChange={(event) => setDecisionComment(event.target.value)}
-            placeholder="Decision comment"
-          />
-          <Button variant="secondary" onClick={() => void mutate(() => api.approveProcurementRequest(tenant!.token, tenant!.tenantId, request.id, decisionComment || undefined))}>
-            Approve
-          </Button>
-          <Button variant="danger" onClick={() => void mutate(() => api.rejectProcurementRequest(tenant!.token, tenant!.tenantId, request.id, decisionComment || undefined))}>
-            Reject
-          </Button>
-          <Button variant="danger" onClick={() => void mutate(() => api.cancelProcurementRequest(tenant!.token, tenant!.tenantId, request.id))}>
-            Cancel
-          </Button>
+          {request.status === "draft" ? <p>Add at least one item, then submit the request for approval.</p> : null}
+          {request.status === "submitted" ? <p>Review the demand, add an optional decision comment, then approve or reject it.</p> : null}
+          {request.status === "approved" ? <p>This request is approved and ready to become an RFQ.</p> : null}
+          {request.status === "rejected" ? <p>This request was rejected. Duplicate or revise demand in a new draft if purchasing is still needed.</p> : null}
+          {request.status === "cancelled" ? <p>This request has been cancelled and is no longer actionable.</p> : null}
+
+          {request.status === "draft" ? (
+            <Button
+              disabled={!canSubmit}
+              variant="secondary"
+              onClick={() => void mutate(() => api.submitProcurementRequest(tenant!.token, tenant!.tenantId, request.id))}
+            >
+              {items.length === 0 ? "Add items before submit" : "Submit for approval"}
+            </Button>
+          ) : null}
+
+          {canDecide ? (
+            <>
+              <input
+                value={decisionComment}
+                onChange={(event) => setDecisionComment(event.target.value)}
+                placeholder="Decision comment"
+              />
+              <Button variant="secondary" onClick={() => void mutate(() => api.approveProcurementRequest(tenant!.token, tenant!.tenantId, request.id, decisionComment || undefined))}>
+                Approve request
+              </Button>
+              <Button variant="danger" onClick={() => void mutate(() => api.rejectProcurementRequest(tenant!.token, tenant!.tenantId, request.id, decisionComment || undefined))}>
+                Reject request
+              </Button>
+            </>
+          ) : null}
+
+          {request.status === "approved" && canManageProcurement(activeRole) ? <Link className="button button-primary link-button" to="/app/rfqs/new">Create RFQ</Link> : null}
+          {canCancel ? (
+            <Button variant="danger" onClick={() => void mutate(() => api.cancelProcurementRequest(tenant!.token, tenant!.tenantId, request.id))}>
+              Cancel request
+            </Button>
+          ) : null}
         </div>
       </section>
 
@@ -231,8 +265,8 @@ export function RequestDetailPage() {
                   <input name="unit" defaultValue={row.unit} aria-label="Unit" />
                   <input name="estimated_unit_price" defaultValue={row.estimated_unit_price ?? ""} aria-label="Estimated unit price" />
                   <input name="needed_by_date" type="date" defaultValue={row.needed_by_date ?? ""} aria-label="Needed by" />
-                  <button type="submit">Save</button>
-                  <button type="button" onClick={() => void deleteItem(row.id)}>Delete</button>
+                  <button disabled={!canEditDraft} type="submit">Save</button>
+                  <button disabled={!canEditDraft} type="button" onClick={() => void deleteItem(row.id)}>Delete</button>
                 </form>
               ),
             },
@@ -240,7 +274,7 @@ export function RequestDetailPage() {
         />
       </section>
 
-      <form className="panel form-grid" onSubmit={handleCreateItem}>
+      {canEditDraft ? <form className="panel form-grid" onSubmit={handleCreateItem}>
         <div className="panel-heading wide-field">
           <h2>Add item</h2>
         </div>
@@ -271,7 +305,9 @@ export function RequestDetailPage() {
         <div className="form-actions wide-field">
           <Button type="submit">Add item</Button>
         </div>
-      </form>
+      </form> : null}
+
+      <ActivityTimeline entityType="procurement_request" entityId={request.id} title="Request activity" />
     </>
   );
 }

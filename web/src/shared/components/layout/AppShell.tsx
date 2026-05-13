@@ -2,19 +2,20 @@ import { NavLink, Outlet } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/auth-context";
 import { useOrganization } from "@/features/organizations/organization-context";
-import { canAccessApprovals } from "@/shared/lib/permissions";
+import { canAccessApprovals, canAccessSourcing, canCreateRequest, canManageOrganization } from "@/shared/lib/permissions";
 import { initials } from "@/shared/lib/format";
 import { OrganizationSwitcher } from "@/shared/components/layout/OrganizationSwitcher";
+import type { MembershipRole } from "@/shared/types/api";
 
-const navItems = [
+const navItems: Array<{ to: string; label: string; canAccess?: (role: MembershipRole | null) => boolean }> = [
   { to: "/app/dashboard", label: "Dashboard" },
-  { to: "/app/requests", label: "Requests" },
-  { to: "/app/approvals", label: "Approvals" },
-  { to: "/app/rfqs", label: "RFQs" },
-  { to: "/app/quotations", label: "Quotations" },
-  { to: "/app/awards", label: "Awards" },
-  { to: "/app/vendors", label: "Vendors" },
-  { to: "/app/members", label: "Members" },
+  { to: "/app/requests", label: "Requests", canAccess: canCreateRequest },
+  { to: "/app/approvals", label: "Approvals", canAccess: canAccessApprovals },
+  { to: "/app/rfqs", label: "RFQs", canAccess: canAccessSourcing },
+  { to: "/app/quotations", label: "Quotations", canAccess: canAccessSourcing },
+  { to: "/app/awards", label: "Awards", canAccess: canAccessSourcing },
+  { to: "/app/vendors", label: "Vendors", canAccess: canAccessSourcing },
+  { to: "/app/members", label: "Members", canAccess: canManageOrganization },
   { to: "/app/activity", label: "Activity" },
   { to: "/app/settings", label: "Settings" },
 ];
@@ -23,9 +24,7 @@ export function AppShell() {
   const { user, logout } = useAuth();
   const { activeOrganization } = useOrganization();
   const activeRole = activeOrganization?.role ?? null;
-  const visibleNavItems = navItems.filter(
-    (item) => item.to !== "/app/approvals" || canAccessApprovals(activeRole),
-  );
+  const visibleNavItems = navItems.filter((item) => !item.canAccess || item.canAccess(activeRole));
 
   return (
     <div className="app-shell">
