@@ -15,6 +15,7 @@ const (
 	defaultTenantHeader    = "X-Tenant-ID"
 	defaultJWTIssuer       = "procureflow-api"
 	defaultAccessTokenTTL  = 24 * time.Hour
+	defaultRefreshTokenTTL = 30 * 24 * time.Hour
 	defaultDBHost          = "localhost"
 	defaultDBPort          = 5432
 	defaultDBSSLMode       = "disable"
@@ -31,9 +32,10 @@ type Config struct {
 }
 
 type AuthConfig struct {
-	JWTIssuer      string
-	JWTSecret      string
-	AccessTokenTTL time.Duration
+	JWTIssuer       string
+	JWTSecret       string
+	AccessTokenTTL  time.Duration
+	RefreshTokenTTL time.Duration
 }
 
 type DatabaseConfig struct {
@@ -97,6 +99,16 @@ func Load() (Config, error) {
 		accessTokenTTL = parsed
 	}
 
+	refreshTokenTTL := defaultRefreshTokenTTL
+	if raw := os.Getenv("AUTH_REFRESH_TOKEN_TTL"); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("parse AUTH_REFRESH_TOKEN_TTL: %w", err)
+		}
+
+		refreshTokenTTL = parsed
+	}
+
 	dbPort, err := intFromEnv("DB_PORT", defaultDBPort)
 	if err != nil {
 		return Config{}, err
@@ -109,9 +121,10 @@ func Load() (Config, error) {
 		ShutdownTimeout: shutdownTimeout,
 		TenantHeader:    valueOrDefault("APP_TENANT_HEADER", defaultTenantHeader),
 		Auth: AuthConfig{
-			JWTIssuer:      valueOrDefault("AUTH_JWT_ISSUER", defaultJWTIssuer),
-			JWTSecret:      jwtSecret,
-			AccessTokenTTL: accessTokenTTL,
+			JWTIssuer:       valueOrDefault("AUTH_JWT_ISSUER", defaultJWTIssuer),
+			JWTSecret:       jwtSecret,
+			AccessTokenTTL:  accessTokenTTL,
+			RefreshTokenTTL: refreshTokenTTL,
 		},
 		Database: DatabaseConfig{
 			Host:     valueOrDefault("DB_HOST", defaultDBHost),

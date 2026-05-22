@@ -15,6 +15,8 @@ import (
 type AuthService interface {
 	Register(ctx context.Context, input applicationidentity.RegisterInput) (domainidentity.Session, error)
 	Login(ctx context.Context, input applicationidentity.LoginInput) (domainidentity.Session, error)
+	Refresh(ctx context.Context, input applicationidentity.RefreshInput) (domainidentity.Session, error)
+	Logout(ctx context.Context, sessionID uuid.UUID) error
 	CurrentUser(ctx context.Context, userID uuid.UUID) (domainidentity.User, error)
 }
 
@@ -35,6 +37,10 @@ type registerRequest struct {
 type loginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+type refreshRequest struct {
+	RefreshToken string `json:"refresh_token"`
 }
 
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
@@ -90,6 +96,44 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sessionResponse(session))
 }
 
+func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
+	var request refreshRequest
+	if err := decodeJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	session, err := h.service.Refresh(r.Context(), applicationidentity.RefreshInput{RefreshToken: request.RefreshToken})
+	if err != nil {
+		switch {
+		case errors.Is(err, applicationidentity.ErrInvalidToken):
+			writeError(w, http.StatusUnauthorized, err.Error())
+		case errors.Is(err, applicationidentity.ErrUserInactive):
+			writeError(w, http.StatusForbidden, err.Error())
+		default:
+			writeError(w, http.StatusInternalServerError, "refresh session")
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusOK, sessionResponse(session))
+}
+
+func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	sessionID, ok := httpmiddleware.AuthenticatedSessionID(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "missing authenticated session")
+		return
+	}
+
+	if err := h.service.Logout(r.Context(), sessionID); err != nil {
+		writeError(w, http.StatusInternalServerError, "logout")
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	userID, ok := httpmiddleware.AuthenticatedUserID(r.Context())
 	if !ok {
@@ -115,10 +159,12 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 
 func sessionResponse(session domainidentity.Session) map[string]any {
 	return map[string]any{
-		"access_token": session.Token.AccessToken,
-		"token_type":   "Bearer",
-		"expires_at":   session.Token.ExpiresAt.UTC().Format(time.RFC3339),
-		"user":         userResponse(session.User),
+		"access_token":       session.Token.AccessToken,
+		"token_type":         "Bearer",
+		"expires_at":         session.Token.ExpiresAt.UTC().Format(time.RFC3339),
+		"refresh_token":      session.Token.RefreshToken,
+		"refresh_expires_at": session.Token.RefreshExpiresAt.UTC().Format(time.RFC3339),
+		"user":               userResponse(session.User),
 	}
 }
 

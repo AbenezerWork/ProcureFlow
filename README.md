@@ -132,6 +132,9 @@ The application reads database settings from environment variables:
 JWT signing configuration:
 
 - `AUTH_JWT_SECRET`
+- `AUTH_JWT_ISSUER` defaults to `procureflow-api`
+- `AUTH_ACCESS_TOKEN_TTL` defaults to `24h`
+- `AUTH_REFRESH_TOKEN_TTL` defaults to `720h`
 
 The application refuses to start unless `AUTH_JWT_SECRET`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` are explicitly set.
 

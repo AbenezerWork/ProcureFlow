@@ -1,6 +1,9 @@
 package auth
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
@@ -12,20 +15,23 @@ import (
 )
 
 type TokenManager struct {
-	issuer string
-	secret []byte
-	ttl    time.Duration
+	issuer     string
+	secret     []byte
+	accessTTL  time.Duration
+	refreshTTL time.Duration
 }
 
 type tokenClaims struct {
+	SessionID string `json:"sid"`
 	jwt.RegisteredClaims
 }
 
 func NewTokenManager(cfg config.AuthConfig) TokenManager {
 	return TokenManager{
-		issuer: cfg.JWTIssuer,
-		secret: []byte(cfg.JWTSecret),
-		ttl:    cfg.AccessTokenTTL,
+		issuer:     cfg.JWTIssuer,
+		secret:     []byte(cfg.JWTSecret),
+		accessTTL:  cfg.AccessTokenTTL,
+		refreshTTL: cfg.RefreshTokenTTL,
 	}
 }
 
@@ -33,10 +39,14 @@ func (m TokenManager) Issue(claims domainidentity.Claims) (domainidentity.Token,
 	if claims.UserID == uuid.Nil {
 		return domainidentity.Token{}, errors.New("issue token: missing user ID")
 	}
+	if claims.SessionID == uuid.Nil {
+		return domainidentity.Token{}, errors.New("issue token: missing session ID")
+	}
 
 	now := time.Now().UTC()
-	expiresAt := now.Add(m.ttl)
+	expiresAt := now.Add(m.accessTTL)
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, tokenClaims{
+		SessionID: claims.SessionID.String(),
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   claims.UserID.String(),
 			Issuer:    m.issuer,
@@ -54,6 +64,25 @@ func (m TokenManager) Issue(claims domainidentity.Claims) (domainidentity.Token,
 		AccessToken: signed,
 		ExpiresAt:   expiresAt,
 	}, nil
+}
+
+func (m TokenManager) NewRefreshToken() (string, string, time.Time, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", "", time.Time{}, fmt.Errorf("generate refresh token: %w", err)
+	}
+
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	return token, HashRefreshToken(token), time.Now().UTC().Add(m.refreshTTL), nil
+}
+
+func (TokenManager) HashRefreshToken(token string) string {
+	return HashRefreshToken(token)
+}
+
+func HashRefreshToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
 func (m TokenManager) Verify(token string) (domainidentity.Claims, error) {
@@ -83,8 +112,14 @@ func (m TokenManager) Verify(token string) (domainidentity.Claims, error) {
 		expiresAt = claims.ExpiresAt.Time.UTC()
 	}
 
+	sessionID, err := uuid.Parse(claims.SessionID)
+	if err != nil {
+		return domainidentity.Claims{}, fmt.Errorf("parse token session: %w", err)
+	}
+
 	return domainidentity.Claims{
 		UserID:    userID,
+		SessionID: sessionID,
 		ExpiresAt: expiresAt,
 	}, nil
 }

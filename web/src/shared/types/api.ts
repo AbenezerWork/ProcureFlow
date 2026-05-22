@@ -22,6 +22,8 @@ export type Session = {
   access_token: string;
   token_type: "Bearer" | string;
   expires_at: string;
+  refresh_token: string;
+  refresh_expires_at: string;
   user: User;
 };
 

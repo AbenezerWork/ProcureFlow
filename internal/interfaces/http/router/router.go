@@ -11,6 +11,8 @@ import (
 type AuthRoutes interface {
 	Register(http.ResponseWriter, *http.Request)
 	Login(http.ResponseWriter, *http.Request)
+	Refresh(http.ResponseWriter, *http.Request)
+	Logout(http.ResponseWriter, *http.Request)
 	Me(http.ResponseWriter, *http.Request)
 }
 
@@ -114,10 +116,12 @@ func New(
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/register", authHandler.Register)
 			r.Post("/login", authHandler.Login)
+			r.Post("/refresh", authHandler.Refresh)
 
 			r.Group(func(r chi.Router) {
 				r.Use(authMiddleware)
 				r.Get("/me", authHandler.Me)
+				r.Post("/logout", authHandler.Logout)
 			})
 		})
 

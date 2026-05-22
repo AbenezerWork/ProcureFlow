@@ -22,6 +22,14 @@ func (stubAuthHandler) Login(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
+func (stubAuthHandler) Refresh(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusOK)
+}
+
+func (stubAuthHandler) Logout(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h stubAuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	if h.meFn != nil {
 		h.meFn(w, r)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	domainidentity "github.com/AbenezerWork/ProcureFlow/internal/domain/identity"
 	"github.com/google/uuid"
@@ -29,6 +30,11 @@ type UserRepository interface {
 	GetUserByEmail(ctx context.Context, email string) (domainidentity.User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (domainidentity.User, error)
 	UpdateUserLastLogin(ctx context.Context, id uuid.UUID) error
+	CreateAuthSession(ctx context.Context, userID uuid.UUID, refreshTokenHash string, expiresAt time.Time) (domainidentity.AuthSession, error)
+	GetAuthSessionByID(ctx context.Context, id uuid.UUID) (domainidentity.AuthSession, error)
+	GetAuthSessionByRefreshTokenHash(ctx context.Context, hash string) (domainidentity.AuthSession, error)
+	RotateAuthSessionRefreshToken(ctx context.Context, id uuid.UUID, refreshTokenHash string, expiresAt time.Time) (domainidentity.AuthSession, error)
+	RevokeAuthSession(ctx context.Context, id uuid.UUID) error
 }
 
 type PasswordHasher interface {
@@ -39,6 +45,8 @@ type PasswordHasher interface {
 type TokenManager interface {
 	Issue(claims domainidentity.Claims) (domainidentity.Token, error)
 	Verify(token string) (domainidentity.Claims, error)
+	NewRefreshToken() (token string, hash string, expiresAt time.Time, err error)
+	HashRefreshToken(token string) string
 }
 
 type RegisterInput struct {
@@ -50,6 +58,10 @@ type RegisterInput struct {
 type LoginInput struct {
 	Email    string
 	Password string
+}
+
+type RefreshInput struct {
+	RefreshToken string
 }
 
 type Service struct {
@@ -92,12 +104,12 @@ func (s Service) Register(ctx context.Context, input RegisterInput) (domainident
 		return domainidentity.Session{}, fmt.Errorf("create user: %w", err)
 	}
 
-	token, err := s.tokens.Issue(domainidentity.Claims{UserID: user.ID})
+	session, err := s.createSession(ctx, user.ID)
 	if err != nil {
-		return domainidentity.Session{}, fmt.Errorf("issue token: %w", err)
+		return domainidentity.Session{}, err
 	}
 
-	return domainidentity.Session{User: user, Token: token}, nil
+	return domainidentity.Session{User: user, Token: session}, nil
 }
 
 func (s Service) Login(ctx context.Context, input LoginInput) (domainidentity.Session, error) {
@@ -137,12 +149,67 @@ func (s Service) Login(ctx context.Context, input LoginInput) (domainidentity.Se
 		return domainidentity.Session{}, fmt.Errorf("reload user after login: %w", err)
 	}
 
-	token, err := s.tokens.Issue(domainidentity.Claims{UserID: user.ID})
+	session, err := s.createSession(ctx, user.ID)
+	if err != nil {
+		return domainidentity.Session{}, err
+	}
+
+	return domainidentity.Session{User: user, Token: session}, nil
+}
+
+func (s Service) Refresh(ctx context.Context, input RefreshInput) (domainidentity.Session, error) {
+	rawRefreshToken := strings.TrimSpace(input.RefreshToken)
+	if rawRefreshToken == "" {
+		return domainidentity.Session{}, ErrInvalidToken
+	}
+
+	authSession, err := s.repo.GetAuthSessionByRefreshTokenHash(ctx, s.tokens.HashRefreshToken(rawRefreshToken))
+	if err != nil {
+		if errors.Is(err, ErrInvalidToken) {
+			return domainidentity.Session{}, err
+		}
+
+		return domainidentity.Session{}, fmt.Errorf("load auth session: %w", err)
+	}
+	if !authSession.Active(time.Now().UTC()) {
+		return domainidentity.Session{}, ErrInvalidToken
+	}
+
+	user, err := s.CurrentUser(ctx, authSession.UserID)
+	if err != nil {
+		return domainidentity.Session{}, err
+	}
+
+	refreshToken, refreshHash, refreshExpiresAt, err := s.tokens.NewRefreshToken()
+	if err != nil {
+		return domainidentity.Session{}, err
+	}
+
+	authSession, err = s.repo.RotateAuthSessionRefreshToken(ctx, authSession.ID, refreshHash, refreshExpiresAt)
+	if err != nil {
+		return domainidentity.Session{}, fmt.Errorf("rotate refresh token: %w", err)
+	}
+
+	token, err := s.tokens.Issue(domainidentity.Claims{UserID: user.ID, SessionID: authSession.ID})
 	if err != nil {
 		return domainidentity.Session{}, fmt.Errorf("issue token: %w", err)
 	}
+	token.RefreshToken = refreshToken
+	token.RefreshExpiresAt = authSession.ExpiresAt
 
 	return domainidentity.Session{User: user, Token: token}, nil
+}
+
+func (s Service) Logout(ctx context.Context, sessionID uuid.UUID) error {
+	if sessionID == uuid.Nil {
+		return ErrInvalidToken
+	}
+
+	if err := s.repo.RevokeAuthSession(ctx, sessionID); err != nil {
+		return fmt.Errorf("revoke auth session: %w", err)
+	}
+
+	return nil
 }
 
 func (s Service) CurrentUser(ctx context.Context, userID uuid.UUID) (domainidentity.User, error) {
@@ -167,6 +234,40 @@ func (s Service) VerifyToken(token string) (domainidentity.Claims, error) {
 	if err != nil {
 		return domainidentity.Claims{}, ErrInvalidToken
 	}
+	if claims.SessionID == uuid.Nil {
+		return domainidentity.Claims{}, ErrInvalidToken
+	}
+
+	authSession, err := s.repo.GetAuthSessionByID(context.Background(), claims.SessionID)
+	if err != nil || !authSession.Active(time.Now().UTC()) || authSession.UserID != claims.UserID {
+		return domainidentity.Claims{}, ErrInvalidToken
+	}
+
+	user, err := s.repo.GetUserByID(context.Background(), claims.UserID)
+	if err != nil || !user.IsActive {
+		return domainidentity.Claims{}, ErrInvalidToken
+	}
 
 	return claims, nil
+}
+
+func (s Service) createSession(ctx context.Context, userID uuid.UUID) (domainidentity.Token, error) {
+	refreshToken, refreshHash, refreshExpiresAt, err := s.tokens.NewRefreshToken()
+	if err != nil {
+		return domainidentity.Token{}, err
+	}
+
+	authSession, err := s.repo.CreateAuthSession(ctx, userID, refreshHash, refreshExpiresAt)
+	if err != nil {
+		return domainidentity.Token{}, fmt.Errorf("create auth session: %w", err)
+	}
+
+	token, err := s.tokens.Issue(domainidentity.Claims{UserID: userID, SessionID: authSession.ID})
+	if err != nil {
+		return domainidentity.Token{}, fmt.Errorf("issue token: %w", err)
+	}
+	token.RefreshToken = refreshToken
+	token.RefreshExpiresAt = authSession.ExpiresAt
+
+	return token, nil
 }

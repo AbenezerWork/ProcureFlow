@@ -16,7 +16,7 @@ type AuthContextValue = {
   isAuthenticated: boolean;
   login: (input: { email: string; password: string }) => Promise<void>;
   register: (input: { email: string; password: string; full_name: string }) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -44,12 +44,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [saveSession],
   );
 
-  const logout = useCallback(() => {
+  const clearSession = useCallback(() => {
     clearStoredSession();
     setSession(null);
   }, []);
 
+  const logout = useCallback(async () => {
+    const token = session?.access_token;
+    const refreshToken = session?.refresh_token;
+    clearSession();
+    if (token) {
+      try {
+        await api.logout(token);
+      } catch {
+        if (refreshToken) {
+          try {
+            const refreshed = await api.refreshSession(refreshToken);
+            await api.logout(refreshed.access_token);
+          } catch {
+            // Local logout should still succeed if the server already rejected the session.
+          }
+        }
+      }
+    }
+  }, [clearSession, session?.access_token, session?.refresh_token]);
+
   const accessToken = session?.access_token ?? null;
+  const refreshToken = session?.refresh_token ?? null;
+
+  const refreshSession = useCallback(async () => {
+    if (!refreshToken) {
+      clearSession();
+      return;
+    }
+
+    try {
+      saveSession(await api.refreshSession(refreshToken));
+    } catch {
+      clearSession();
+    }
+  }, [clearSession, refreshToken, saveSession]);
 
   useEffect(() => {
     if (!accessToken) {
@@ -70,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         if (!cancelled) {
-          logout();
+          void refreshSession();
         }
       }
     }
@@ -80,14 +114,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, logout]);
+  }, [accessToken, refreshSession]);
+
+  useEffect(() => {
+    if (!session?.expires_at) {
+      return;
+    }
+
+    const expiresAt = new Date(session.expires_at).getTime();
+    const refreshInMs = Math.max(expiresAt - Date.now() - 60_000, 0);
+    const timeout = window.setTimeout(() => {
+      void refreshSession();
+    }, refreshInMs);
+
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [refreshSession, session?.expires_at]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
       user: session?.user ?? null,
       token: accessToken,
-      isAuthenticated: Boolean(session?.access_token),
+      isAuthenticated: Boolean(session?.access_token && session?.refresh_token),
       login,
       register,
       logout,

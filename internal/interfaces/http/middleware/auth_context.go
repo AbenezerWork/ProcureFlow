@@ -30,15 +30,25 @@ func RequireAuthentication(tokens TokenVerifier) func(http.Handler) http.Handler
 				return
 			}
 
-			ctx := context.WithValue(r.Context(), authContextKey{}, claims.UserID)
+			ctx := context.WithValue(r.Context(), authContextKey{}, claims)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }
 
 func AuthenticatedUserID(ctx context.Context) (uuid.UUID, bool) {
-	userID, ok := ctx.Value(authContextKey{}).(uuid.UUID)
-	return userID, ok
+	claims, ok := AuthenticatedClaims(ctx)
+	return claims.UserID, ok
+}
+
+func AuthenticatedSessionID(ctx context.Context) (uuid.UUID, bool) {
+	claims, ok := AuthenticatedClaims(ctx)
+	return claims.SessionID, ok
+}
+
+func AuthenticatedClaims(ctx context.Context) (domainidentity.Claims, bool) {
+	claims, ok := ctx.Value(authContextKey{}).(domainidentity.Claims)
+	return claims, ok
 }
 
 func bearerToken(header string) string {

@@ -15,6 +15,7 @@ type fakeUserRepository struct {
 	getUserByEmailFn      func(context.Context, string) (domainidentity.User, error)
 	getUserByIDFn         func(context.Context, uuid.UUID) (domainidentity.User, error)
 	updateUserLastLoginFn func(context.Context, uuid.UUID) error
+	createAuthSessionFn   func(context.Context, uuid.UUID, string, time.Time) (domainidentity.AuthSession, error)
 }
 
 func (f fakeUserRepository) CreateUser(ctx context.Context, params CreateUserParams) (domainidentity.User, error) {
@@ -33,6 +34,26 @@ func (f fakeUserRepository) UpdateUserLastLogin(ctx context.Context, id uuid.UUI
 	return f.updateUserLastLoginFn(ctx, id)
 }
 
+func (f fakeUserRepository) CreateAuthSession(ctx context.Context, userID uuid.UUID, hash string, expiresAt time.Time) (domainidentity.AuthSession, error) {
+	return f.createAuthSessionFn(ctx, userID, hash, expiresAt)
+}
+
+func (fakeUserRepository) GetAuthSessionByID(context.Context, uuid.UUID) (domainidentity.AuthSession, error) {
+	return domainidentity.AuthSession{}, errors.New("unexpected call")
+}
+
+func (fakeUserRepository) GetAuthSessionByRefreshTokenHash(context.Context, string) (domainidentity.AuthSession, error) {
+	return domainidentity.AuthSession{}, errors.New("unexpected call")
+}
+
+func (fakeUserRepository) RotateAuthSessionRefreshToken(context.Context, uuid.UUID, string, time.Time) (domainidentity.AuthSession, error) {
+	return domainidentity.AuthSession{}, errors.New("unexpected call")
+}
+
+func (fakeUserRepository) RevokeAuthSession(context.Context, uuid.UUID) error {
+	return errors.New("unexpected call")
+}
+
 type fakePasswordHasher struct {
 	hashFn    func(string) (string, error)
 	compareFn func(string, string) error
@@ -47,8 +68,9 @@ func (f fakePasswordHasher) Compare(hash, password string) error {
 }
 
 type fakeTokenManager struct {
-	issueFn  func(domainidentity.Claims) (domainidentity.Token, error)
-	verifyFn func(string) (domainidentity.Claims, error)
+	issueFn           func(domainidentity.Claims) (domainidentity.Token, error)
+	verifyFn          func(string) (domainidentity.Claims, error)
+	newRefreshTokenFn func() (string, string, time.Time, error)
 }
 
 func (f fakeTokenManager) Issue(claims domainidentity.Claims) (domainidentity.Token, error) {
@@ -59,10 +81,19 @@ func (f fakeTokenManager) Verify(token string) (domainidentity.Claims, error) {
 	return f.verifyFn(token)
 }
 
+func (f fakeTokenManager) NewRefreshToken() (string, string, time.Time, error) {
+	return f.newRefreshTokenFn()
+}
+
+func (fakeTokenManager) HashRefreshToken(token string) string {
+	return token
+}
+
 func TestServiceRegister(t *testing.T) {
 	t.Parallel()
 
 	userID := uuid.New()
+	sessionID := uuid.New()
 	service := NewService(
 		fakeUserRepository{
 			createUserFn: func(_ context.Context, params CreateUserParams) (domainidentity.User, error) {
@@ -84,6 +115,16 @@ func TestServiceRegister(t *testing.T) {
 					UpdatedAt:    now,
 				}, nil
 			},
+			createAuthSessionFn: func(_ context.Context, gotUserID uuid.UUID, hash string, expiresAt time.Time) (domainidentity.AuthSession, error) {
+				if gotUserID != userID {
+					t.Fatalf("unexpected session user ID: %s", gotUserID)
+				}
+				if hash != "refresh-hash" {
+					t.Fatalf("unexpected refresh hash: %s", hash)
+				}
+
+				return domainidentity.AuthSession{ID: sessionID, UserID: gotUserID, RefreshTokenHash: hash, ExpiresAt: expiresAt}, nil
+			},
 		},
 		fakePasswordHasher{
 			hashFn: func(password string) (string, error) {
@@ -99,9 +140,15 @@ func TestServiceRegister(t *testing.T) {
 				if claims.UserID != userID {
 					t.Fatalf("unexpected user ID in claims: %s", claims.UserID)
 				}
+				if claims.SessionID != sessionID {
+					t.Fatalf("unexpected session ID in claims: %s", claims.SessionID)
+				}
 				return domainidentity.Token{AccessToken: "token", ExpiresAt: time.Now().Add(time.Hour)}, nil
 			},
 			verifyFn: func(string) (domainidentity.Claims, error) { return domainidentity.Claims{}, nil },
+			newRefreshTokenFn: func() (string, string, time.Time, error) {
+				return "refresh-token", "refresh-hash", time.Now().Add(24 * time.Hour), nil
+			},
 		},
 	)
 

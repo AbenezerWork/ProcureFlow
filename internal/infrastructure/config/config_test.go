@@ -103,6 +103,7 @@ func resetConfigEnv(t *testing.T) {
 		"AUTH_JWT_ISSUER",
 		"AUTH_JWT_SECRET",
 		"AUTH_ACCESS_TOKEN_TTL",
+		"AUTH_REFRESH_TOKEN_TTL",
 		"DB_HOST",
 		"DB_PORT",
 		"DB_USER",

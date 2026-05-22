@@ -131,6 +131,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh an authenticated session
+      description: Rotates the refresh token and returns a new access token for the same server-side session.
+      operationId: refreshSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Refreshed session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '401':
+          description: Invalid refresh token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: User is inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current authenticated session
+      description: Revokes the server-side auth session backing the current bearer token.
+      operationId: logoutSession
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Session revoked
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/auth/me:
     get:
       tags: [Auth]
@@ -2711,10 +2759,18 @@ components:
         password:
           type: string
           minLength: 1
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+          minLength: 1
     SessionResponse:
       type: object
       additionalProperties: false
-      required: [access_token, token_type, expires_at, user]
+      required: [access_token, token_type, expires_at, refresh_token, refresh_expires_at, user]
       properties:
         access_token:
           type: string
@@ -2722,6 +2778,11 @@ components:
           type: string
           example: Bearer
         expires_at:
+          type: string
+          format: date-time
+        refresh_token:
+          type: string
+        refresh_expires_at:
           type: string
           format: date-time
         user:

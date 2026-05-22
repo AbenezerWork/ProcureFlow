@@ -126,6 +126,17 @@ export const api = {
     return request<User>("/api/v1/auth/me", { token });
   },
 
+  refreshSession(refreshToken: string) {
+    return request<Session>("/api/v1/auth/refresh", {
+      method: "POST",
+      body: { refresh_token: refreshToken },
+    });
+  },
+
+  logout(token: string) {
+    return request<void>("/api/v1/auth/logout", { method: "POST", token });
+  },
+
   listOrganizations(token: string) {
     return request<ApiList<UserOrganization, "organizations">>("/api/v1/organizations/", { token });
   },

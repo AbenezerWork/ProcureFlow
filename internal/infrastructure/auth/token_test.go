@@ -19,7 +19,8 @@ func TestTokenManagerIssueAndVerify(t *testing.T) {
 	})
 
 	userID := uuid.New()
-	token, err := manager.Issue(domainidentity.Claims{UserID: userID})
+	sessionID := uuid.New()
+	token, err := manager.Issue(domainidentity.Claims{UserID: userID, SessionID: sessionID})
 	if err != nil {
 		t.Fatalf("issue returned error: %v", err)
 	}
@@ -31,6 +32,10 @@ func TestTokenManagerIssueAndVerify(t *testing.T) {
 
 	if claims.UserID != userID {
 		t.Fatalf("expected user ID %s, got %s", userID, claims.UserID)
+	}
+
+	if claims.SessionID != sessionID {
+		t.Fatalf("expected session ID %s, got %s", sessionID, claims.SessionID)
 	}
 
 	if claims.ExpiresAt.IsZero() {
