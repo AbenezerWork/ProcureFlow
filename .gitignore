@@ -8,3 +8,6 @@ dist/
 *.tsbuildinfo
 coverage.out
 tmp/
+# Cloudflare Wrangler
+.wrangler
+.dev.vars*

@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "procureflow",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/openapi.yaml"]
+  },
+  "vars": {
+    "API_ORIGIN": "https://procureflow-api-so78.onrender.com"
+  },
+  "routes": [
+    { "pattern": "procureflow.abenezerw.dev", "custom_domain": true }
+  ]
+}
