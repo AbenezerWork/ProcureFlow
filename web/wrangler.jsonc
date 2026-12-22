@@ -12,6 +12,13 @@
   "vars": {
     "API_ORIGIN": "https://procureflow-api-so78.onrender.com"
   },
+  // Branch previews do not inherit "vars". They use the live demo API too, so
+  // edits made in a preview change the live demo data.
+  "previews": {
+    "vars": {
+      "API_ORIGIN": "https://procureflow-api-so78.onrender.com"
+    }
+  },
   "routes": [
     { "pattern": "procureflow.abenezerw.dev", "custom_domain": true }
   ]
