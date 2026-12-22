@@ -9,7 +9,9 @@ import { Button } from "@/shared/components/ui/Button";
 import { DataTable } from "@/shared/components/ui/DataTable";
 import { Notice } from "@/shared/components/ui/Notice";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
+import { DetailSkeleton } from "@/shared/components/ui/Skeleton";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
+import { WorkflowSteps } from "@/shared/components/ui/WorkflowSteps";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { compactRecord, formString } from "@/shared/lib/form";
 import { formatAmount, formatDateTime } from "@/shared/lib/format";
@@ -150,6 +152,7 @@ export function RequestDetailPage() {
       <>
         <PageHeader title="Request detail" description={isLoading ? "Loading request." : "No request loaded."} />
         {error ? <Notice title="Unable to load request" tone="danger">{error}</Notice> : null}
+        {isLoading ? <DetailSkeleton /> : null}
       </>
     );
   }
@@ -162,6 +165,8 @@ export function RequestDetailPage() {
         description={`${formatAmount(request.estimated_total_amount, request.currency_code)} · Updated ${formatDateTime(request.updated_at)}`}
         action={<StatusBadge status={request.status} />}
       />
+
+      <WorkflowSteps label="Request progress" status={request.status} steps={["draft", "submitted", "approved"]} />
 
       {error ? <Notice title="Request action failed" tone="danger">{error}</Notice> : null}
 
@@ -231,7 +236,7 @@ export function RequestDetailPage() {
             </>
           ) : null}
 
-          {request.status === "approved" && canManageProcurement(activeRole) ? <Link className="button button-primary link-button" to="/app/rfqs/new">Create RFQ</Link> : null}
+          {request.status === "approved" && canManageProcurement(activeRole) ? <Link viewTransition className="button button-primary link-button" to="/app/rfqs/new">Create RFQ</Link> : null}
           {canCancel ? (
             <Button variant="danger" onClick={() => void mutate(() => api.cancelProcurementRequest(tenant!.token, tenant!.tenantId, request.id))}>
               Cancel request
@@ -246,6 +251,7 @@ export function RequestDetailPage() {
           <span>{items.length} lines</span>
         </div>
         <DataTable
+          label="Request items"
           rows={items}
           getRowKey={(row) => row.id}
           emptyLabel="No items have been added."

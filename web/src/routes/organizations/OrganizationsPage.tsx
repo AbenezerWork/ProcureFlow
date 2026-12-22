@@ -107,6 +107,8 @@ export function OrganizationsPage() {
             <span>{isLoadingInvitations ? "Loading" : `${invitations.length} pending`}</span>
           </div>
           <DataTable
+            label="Pending invitations"
+            isLoading={isLoadingInvitations}
             rows={invitations}
             getRowKey={(row) => row.id}
             emptyLabel="No pending organization invitations."
@@ -137,6 +139,8 @@ export function OrganizationsPage() {
             <span>{isLoading ? "Loading" : `${organizations.length} available`}</span>
           </div>
           <DataTable
+            label="My organizations"
+            isLoading={isLoading}
             rows={organizations}
             getRowKey={(row) => row.organization.id}
             emptyLabel="Create an organization to begin using ProcureFlow."
@@ -177,7 +181,7 @@ export function OrganizationsPage() {
             <span>Slug</span>
             <input name="slug" placeholder="global-ops" />
           </label>
-          <Button disabled={isSubmitting} type="submit">
+          <Button busy={isSubmitting} type="submit">
             {isSubmitting ? "Creating" : "Create organization"}
           </Button>
         </form>

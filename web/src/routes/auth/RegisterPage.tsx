@@ -51,7 +51,7 @@ export function RegisterPage() {
           <span>Password</span>
           <input name="password" type="password" autoComplete="new-password" required />
         </label>
-        <Button disabled={isSubmitting} type="submit">
+        <Button busy={isSubmitting} type="submit">
           {isSubmitting ? "Creating account" : "Create account"}
         </Button>
       </form>

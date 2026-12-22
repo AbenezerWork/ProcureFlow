@@ -6,6 +6,7 @@ import { api } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/Button";
 import { Notice } from "@/shared/components/ui/Notice";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
+import { DetailSkeleton } from "@/shared/components/ui/Skeleton";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { compactRecord, formString } from "@/shared/lib/form";
@@ -76,7 +77,7 @@ export function VendorDetailPage() {
     return (
       <>
         <PageHeader title="Vendor detail" description="Loading vendor." />
-        {error ? <Notice title="Unable to load vendor" tone="danger">{error}</Notice> : null}
+        {error ? <Notice title="Unable to load vendor" tone="danger">{error}</Notice> : <DetailSkeleton />}
       </>
     );
   }

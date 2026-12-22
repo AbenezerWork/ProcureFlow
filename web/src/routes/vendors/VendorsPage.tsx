@@ -36,7 +36,7 @@ export function VendorsPage() {
         eyebrow="Supplier base"
         title="Vendors"
         description="Manage vendor records that can be attached to sourcing events."
-        action={canManage ? <Link className="button button-primary link-button" to="/app/vendors/new">New vendor</Link> : null}
+        action={canManage ? <Link viewTransition className="button button-primary link-button" to="/app/vendors/new">New vendor</Link> : null}
       />
 
       {error ? <Notice title="Unable to load vendors" tone="danger">{error}</Notice> : null}
@@ -61,11 +61,13 @@ export function VendorsPage() {
           </label>
         </div>
         <DataTable
+          label="Vendor directory"
+          isLoading={isLoading}
           rows={visibleVendors}
           getRowKey={(row) => row.id}
           emptyLabel="No vendors have been added for this organization."
           columns={[
-            { key: "name", header: "Vendor", render: (row) => <Link to={`/app/vendors/${row.id}`}>{row.name}</Link> },
+            { key: "name", header: "Vendor", render: (row) => <Link viewTransition to={`/app/vendors/${row.id}`}>{row.name}</Link> },
             { key: "contact", header: "Contact", render: (row) => row.contact_name ?? "Not set" },
             { key: "email", header: "Email", render: (row) => row.email ?? "Not set" },
             { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },

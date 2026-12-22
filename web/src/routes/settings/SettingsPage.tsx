@@ -2,10 +2,12 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useAuth } from "@/features/auth/auth-context";
 import { useOrganization } from "@/features/organizations/organization-context";
+import { AppearancePanel } from "@/features/theme/AppearancePanel";
 import { api } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/Button";
 import { Notice } from "@/shared/components/ui/Notice";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
+import { DetailSkeleton } from "@/shared/components/ui/Skeleton";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { compactRecord, formString } from "@/shared/lib/form";
 import { formatDateTime } from "@/shared/lib/format";
@@ -13,7 +15,7 @@ import { canManageOrganization, canTransferOwnership } from "@/shared/lib/permis
 
 export function SettingsPage() {
   const { token } = useAuth();
-  const { activeOrganization, refreshOrganizations } = useOrganization();
+  const { activeOrganization, refreshOrganizations, isLoading: isLoadingOrganization } = useOrganization();
   const [loadedOrganizationName, setLoadedOrganizationName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canManage = canManageOrganization(activeOrganization?.role);
@@ -78,7 +80,9 @@ export function SettingsPage() {
       />
 
       {!activeOrganization ? (
-        <Notice title="No active organization">Create or select an organization before configuring workspace settings.</Notice>
+        isLoadingOrganization ? <DetailSkeleton /> : (
+          <Notice title="No active organization">Create or select an organization before configuring workspace settings.</Notice>
+        )
       ) : (
         <>
           {error ? <Notice title="Organization action failed" tone="danger">{error}</Notice> : null}
@@ -134,6 +138,8 @@ export function SettingsPage() {
           </section>
         </>
       )}
+
+      <AppearancePanel />
     </>
   );
 }

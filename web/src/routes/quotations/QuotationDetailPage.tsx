@@ -7,6 +7,7 @@ import { Button } from "@/shared/components/ui/Button";
 import { DataTable } from "@/shared/components/ui/DataTable";
 import { Notice } from "@/shared/components/ui/Notice";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
+import { DetailSkeleton } from "@/shared/components/ui/Skeleton";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { compactRecord, formNumber, formString } from "@/shared/lib/form";
@@ -125,7 +126,7 @@ export function QuotationDetailPage() {
     return (
       <>
         <PageHeader title="Quotation detail" description="Loading quotation." />
-        {error ? <Notice title="Unable to load quotation" tone="danger">{error}</Notice> : null}
+        {error ? <Notice title="Unable to load quotation" tone="danger">{error}</Notice> : <DetailSkeleton />}
       </>
     );
   }
@@ -190,6 +191,7 @@ export function QuotationDetailPage() {
           <span>{items.length} lines</span>
         </div>
         <DataTable
+          label="Pricing"
           rows={items}
           getRowKey={(row) => row.id}
           emptyLabel="No quotation items are available."

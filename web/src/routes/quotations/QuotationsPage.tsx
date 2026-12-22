@@ -15,14 +15,14 @@ import type { Quotation, RFQ } from "@/shared/types/api";
 
 export function QuotationsPage() {
   const { token } = useAuth();
-  const { activeOrganization, activeOrganizationId } = useOrganization();
+  const { activeOrganization, activeOrganizationId, isLoading: isLoadingOrganization } = useOrganization();
   const canManage = canManageProcurement(activeOrganization?.role);
   const rfqLoader = useMemo(
     () => async (tokenValue: string, organizationId: string) =>
       (await api.listRFQs(tokenValue, organizationId)).rfqs,
     [],
   );
-  const { data: rfqs, error: rfqError } = useTenantResource<RFQ[]>(rfqLoader, canManage);
+  const { data: rfqs, isLoading: isLoadingRFQs, error: rfqError } = useTenantResource<RFQ[]>(rfqLoader, canManage);
   const [selectedRFQId, setSelectedRFQId] = useState("");
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -71,7 +71,7 @@ export function QuotationsPage() {
         description="Quotation lists are scoped to a specific RFQ."
       />
 
-      {!canManage ? (
+      {!canManage && !isLoadingOrganization ? (
         <Notice title="Quotations unavailable" tone="danger">
           Your current organization role cannot manage quotations.
         </Notice>
@@ -113,6 +113,8 @@ export function QuotationsPage() {
           </div>
         </div>
         <DataTable
+          label="RFQ quotations"
+          isLoading={isLoading || isLoadingRFQs || Boolean(rfqs?.length && !selectedRFQId)}
           rows={visibleQuotations}
           getRowKey={(row) => row.id}
           emptyLabel={selectedRFQId ? "No quotations are available for this RFQ." : "Create an RFQ before reviewing quotations."}
@@ -122,10 +124,9 @@ export function QuotationsPage() {
             { key: "currency", header: "Currency", render: (row) => row.currency_code },
             { key: "lead", header: "Lead time", render: (row) => row.lead_time_days ?? "Not set" },
             { key: "updated", header: "Updated", render: (row) => formatDateTime(row.updated_at) },
-            { key: "actions", header: "Actions", render: (row) => <Link to={`/app/rfqs/${row.rfq_id}/quotations/${row.id}`}>Open</Link> },
+            { key: "actions", header: "Actions", render: (row) => <Link viewTransition to={`/app/rfqs/${row.rfq_id}/quotations/${row.id}`}>Open</Link> },
           ]}
         />
-        {isLoading ? <p className="empty-copy">Loading quotations</p> : null}
       </section> : null}
     </>
   );

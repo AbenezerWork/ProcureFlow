@@ -8,7 +8,7 @@ type NoticeProps = {
 
 export function Notice({ title, children, tone = "info" }: NoticeProps) {
   return (
-    <div className={`notice notice-${tone}`}>
+    <div className={`notice notice-${tone}`} role={tone === "danger" ? "alert" : undefined}>
       <strong>{title}</strong>
       {children ? <p>{children}</p> : null}
     </div>

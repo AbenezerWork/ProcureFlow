@@ -13,7 +13,7 @@ import { canAccessApprovals } from "@/shared/lib/permissions";
 import type { ProcurementRequest } from "@/shared/types/api";
 
 export function ApprovalsPage() {
-  const { activeOrganization } = useOrganization();
+  const { activeOrganization, isLoading: isLoadingOrganization } = useOrganization();
   const canApprove = canAccessApprovals(activeOrganization?.role);
   const loader = useMemo(
     () => async (token: string, organizationId: string) =>
@@ -31,7 +31,7 @@ export function ApprovalsPage() {
         description="Review submitted procurement requests that are waiting for a decision."
       />
 
-      {!canApprove ? (
+      {!canApprove && !isLoadingOrganization ? (
         <Notice title="Approval access is restricted">
           Your current organization role cannot review or decide procurement approvals.
         </Notice>
@@ -44,11 +44,13 @@ export function ApprovalsPage() {
           <span>{isLoading ? "Loading" : `${approvals.length} pending`}</span>
         </div>
         <DataTable
+          label="Inbox"
+          isLoading={isLoading}
           rows={approvals}
           getRowKey={(row) => row.id}
           emptyLabel="No submitted requests are waiting for approval."
           columns={[
-            { key: "title", header: "Request", render: (row) => <Link to={`/app/requests/${row.id}`}>{row.title}</Link> },
+            { key: "title", header: "Request", render: (row) => <Link viewTransition to={`/app/requests/${row.id}`}>{row.title}</Link> },
             {
               key: "amount",
               header: "Estimate",

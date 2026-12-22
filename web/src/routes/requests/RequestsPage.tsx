@@ -61,7 +61,7 @@ export function RequestsPage() {
         eyebrow="Demand intake"
         title="Procurement requests"
         description="Draft, submit, review, and track internal purchasing demand."
-        action={canCreate ? <Link className="button button-primary link-button" to="/app/requests/new">New request</Link> : null}
+        action={canCreate ? <Link viewTransition className="button button-primary link-button" to="/app/requests/new">New request</Link> : null}
       />
 
       {error ? <Notice title="Unable to load requests" tone="danger">{error}</Notice> : null}
@@ -90,11 +90,13 @@ export function RequestsPage() {
           </label>
         </div>
         <DataTable
+          label="Requests"
+          isLoading={isLoading}
           rows={visibleRequests}
           getRowKey={(row) => row.id}
           emptyLabel="No procurement requests are available for this organization."
           columns={[
-            { key: "title", header: "Title", render: (row) => <Link to={`/app/requests/${row.id}`}>{row.title}</Link> },
+            { key: "title", header: "Title", render: (row) => <Link viewTransition to={`/app/requests/${row.id}`}>{row.title}</Link> },
             { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },
             {
               key: "amount",
@@ -109,11 +111,11 @@ export function RequestsPage() {
                 const canSubmit = row.status === "draft" && canWriteOwnRequest(activeOrganization?.role, row.requester_user_id, user?.id);
                 return row.status === "draft" ? (
                   <div className="row-actions">
-                    <Link className="button button-secondary link-button" to={`/app/requests/${row.id}`}>
+                    <Link viewTransition className="button button-secondary link-button" to={`/app/requests/${row.id}`}>
                       {canSubmit ? "Resume editing" : "View"}
                     </Link>
                     {canSubmit ? <Button
-                      disabled={submittingRequestId === row.id}
+                      busy={submittingRequestId === row.id}
                       onClick={() => void submitDraft(row.id)}
                       type="button"
                     >
@@ -121,7 +123,7 @@ export function RequestsPage() {
                     </Button> : null}
                   </div>
                 ) : (
-                  <Link className="button button-secondary link-button" to={`/app/requests/${row.id}`}>
+                  <Link viewTransition className="button button-secondary link-button" to={`/app/requests/${row.id}`}>
                     View
                   </Link>
                 );

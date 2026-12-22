@@ -65,7 +65,7 @@ export function ActivityPage() {
             <span>Entity ID</span>
             <input name="entity_id" placeholder="UUID" required />
           </label>
-          <Button disabled={isLoading} type="submit">
+          <Button busy={isLoading} type="submit">
             {isLoading ? "Loading" : "Load activity"}
           </Button>
         </form>
@@ -76,6 +76,8 @@ export function ActivityPage() {
             <span>{logs.length} events</span>
           </div>
           <DataTable
+            label="Timeline"
+            isLoading={isLoading}
             rows={logs}
             getRowKey={(row) => row.id}
             emptyLabel="Submit a query to load an activity timeline."

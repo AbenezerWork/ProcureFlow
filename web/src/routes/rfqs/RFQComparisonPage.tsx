@@ -14,7 +14,7 @@ import type { RFQQuotationComparison } from "@/shared/types/api";
 export function RFQComparisonPage() {
   const { rfqId = "" } = useParams();
   const tenant = useTenantParams();
-  const { activeOrganization } = useOrganization();
+  const { activeOrganization, isLoading: isLoadingOrganization } = useOrganization();
   const canManage = canManageProcurement(activeOrganization?.role);
   const [comparison, setComparison] = useState<RFQQuotationComparison | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +44,7 @@ export function RFQComparisonPage() {
         title={comparison?.rfq.title ?? "RFQ comparison"}
         description="Compare submitted quotation totals and line-item pricing."
       />
-      {!canManage ? (
+      {!canManage && !isLoadingOrganization ? (
         <Notice title="Comparison unavailable" tone="danger">
           Your current organization role cannot compare quotations.
         </Notice>
@@ -56,6 +56,8 @@ export function RFQComparisonPage() {
           <span>{comparison?.quotations.length ?? 0} quotes</span>
         </div>
         <DataTable
+          label="Submitted quotations"
+          isLoading={!comparison && !error}
           rows={rankedQuotations}
           getRowKey={(row) => row.quotation_id}
           emptyLabel="No submitted quotations are available for comparison."
@@ -86,6 +88,7 @@ export function RFQComparisonPage() {
                   return (
                   <span className={isBestPrice ? "best-price" : undefined} key={price.quotation_item_id}>
                     {price.vendor_name}: {formatAmount(price.unit_price, comparison?.quotations.find((quote) => quote.quotation_id === price.quotation_id)?.currency_code)} / {formatAmount(price.line_total, comparison?.quotations.find((quote) => quote.quotation_id === price.quotation_id)?.currency_code)}
+                    {isBestPrice ? <em>Lowest</em> : null}
                   </span>
                   );
                 })}

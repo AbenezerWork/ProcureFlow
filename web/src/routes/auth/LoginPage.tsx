@@ -46,7 +46,7 @@ export function LoginPage() {
           <span>Password</span>
           <input name="password" type="password" autoComplete="current-password" required />
         </label>
-        <Button disabled={isSubmitting} type="submit">
+        <Button busy={isSubmitting} type="submit">
           {isSubmitting ? "Signing in" : "Sign in"}
         </Button>
       </form>

@@ -8,7 +8,9 @@ import { Button } from "@/shared/components/ui/Button";
 import { DataTable } from "@/shared/components/ui/DataTable";
 import { Notice } from "@/shared/components/ui/Notice";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
+import { DetailSkeleton } from "@/shared/components/ui/Skeleton";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
+import { WorkflowSteps } from "@/shared/components/ui/WorkflowSteps";
 import { useTenantParams } from "@/shared/hooks/useTenantParams";
 import { compactRecord, formNumber, formString } from "@/shared/lib/form";
 import { formatDateTime } from "@/shared/lib/format";
@@ -158,7 +160,7 @@ export function RFQDetailPage() {
     return (
       <>
         <PageHeader title="RFQ detail" description="Loading RFQ." />
-        {error ? <Notice title="Unable to load RFQ" tone="danger">{error}</Notice> : null}
+        {error ? <Notice title="Unable to load RFQ" tone="danger">{error}</Notice> : <DetailSkeleton />}
       </>
     );
   }
@@ -171,6 +173,7 @@ export function RFQDetailPage() {
         description={`${rfq.reference_number ?? "No reference"} · Updated ${formatDateTime(rfq.updated_at)}`}
         action={<StatusBadge status={rfq.status} />}
       />
+      <WorkflowSteps label="RFQ progress" status={rfq.status} steps={["draft", "published", "closed", "evaluated", "awarded"]} />
       {error ? <Notice title="RFQ action failed" tone="danger">{error}</Notice> : null}
 
       <section className="content-grid">
@@ -214,10 +217,10 @@ export function RFQDetailPage() {
           {rfq.status === "published" && canManage ? <Button disabled={!canClose} variant="secondary" onClick={() => void transition("close")}>Close RFQ</Button> : null}
           {rfq.status === "closed" && canManage ? <Button disabled={!canEvaluate} variant="secondary" onClick={() => void transition("evaluate")}>Move to evaluation</Button> : null}
           {rfq.status === "closed" || rfq.status === "evaluated" || rfq.status === "awarded" ? (
-            <Link className="button button-secondary link-button" to={`/app/rfqs/${rfq.id}/comparison`}>Compare quotations</Link>
+            <Link viewTransition className="button button-secondary link-button" to={`/app/rfqs/${rfq.id}/comparison`}>Compare quotations</Link>
           ) : null}
-          {canAward ? <Link className="button button-primary link-button" to={`/app/rfqs/${rfq.id}/award`}>Create award</Link> : null}
-          {rfq.status === "awarded" ? <Link className="button button-secondary link-button" to={`/app/rfqs/${rfq.id}/award`}>View award</Link> : null}
+          {canAward ? <Link viewTransition className="button button-primary link-button" to={`/app/rfqs/${rfq.id}/award`}>Create award</Link> : null}
+          {rfq.status === "awarded" ? <Link viewTransition className="button button-secondary link-button" to={`/app/rfqs/${rfq.id}/award`}>View award</Link> : null}
           {canCancel ? <Button variant="danger" onClick={() => void transition("cancel")}>Cancel RFQ</Button> : null}
         </div>
       </section>
@@ -229,6 +232,7 @@ export function RFQDetailPage() {
             <span>{items.length} lines</span>
           </div>
           <DataTable
+            label="RFQ items"
             rows={items}
             getRowKey={(row) => row.id}
             emptyLabel="No RFQ item snapshot is available."
@@ -265,6 +269,7 @@ export function RFQDetailPage() {
           <span>{rfqVendors.length} vendors</span>
         </div>
         <DataTable
+          label="Attached vendors"
           rows={rfqVendors}
           getRowKey={(row) => row.id}
           emptyLabel="No vendors are attached to this RFQ."
@@ -284,6 +289,7 @@ export function RFQDetailPage() {
             <span>{quotations.length} quotes</span>
           </div>
           <DataTable
+            label="Quotations"
             rows={quotations}
             getRowKey={(row) => row.id}
             emptyLabel="No quotations have been created for this RFQ."
@@ -291,7 +297,7 @@ export function RFQDetailPage() {
               { key: "vendor", header: "Vendor", render: (row) => row.vendor_name ?? "Not set" },
               { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },
               { key: "currency", header: "Currency", render: (row) => row.currency_code },
-              { key: "actions", header: "Actions", render: (row) => <Link to={`/app/rfqs/${rfq.id}/quotations/${row.id}`}>Open</Link> },
+              { key: "actions", header: "Actions", render: (row) => <Link viewTransition to={`/app/rfqs/${rfq.id}/quotations/${row.id}`}>Open</Link> },
             ]}
           />
         </div>

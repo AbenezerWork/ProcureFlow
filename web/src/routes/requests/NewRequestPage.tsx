@@ -86,7 +86,7 @@ export function NewRequestPage() {
           <input name="justification" />
         </label>
         <div className="form-actions">
-          <Button disabled={isSubmitting} type="submit">
+          <Button busy={isSubmitting} type="submit">
             {isSubmitting ? "Creating" : "Create request"}
           </Button>
         </div>

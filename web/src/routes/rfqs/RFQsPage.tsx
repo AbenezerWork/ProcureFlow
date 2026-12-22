@@ -36,7 +36,7 @@ export function RFQsPage() {
         eyebrow="Sourcing"
         title="RFQs"
         description="Create RFQs from approved requests, attach vendors, publish, compare, and award."
-        action={canManage ? <Link className="button button-primary link-button" to="/app/rfqs/new">New RFQ</Link> : null}
+        action={canManage ? <Link viewTransition className="button button-primary link-button" to="/app/rfqs/new">New RFQ</Link> : null}
       />
 
       {error ? <Notice title="Unable to load RFQs" tone="danger">{error}</Notice> : null}
@@ -65,11 +65,13 @@ export function RFQsPage() {
           </label>
         </div>
         <DataTable
+          label="RFQ pipeline"
+          isLoading={isLoading}
           rows={visibleRFQs}
           getRowKey={(row) => row.id}
           emptyLabel="No RFQs have been created for this organization."
           columns={[
-            { key: "title", header: "Title", render: (row) => <Link to={`/app/rfqs/${row.id}`}>{row.title}</Link> },
+            { key: "title", header: "Title", render: (row) => <Link viewTransition to={`/app/rfqs/${row.id}`}>{row.title}</Link> },
             { key: "reference", header: "Reference", render: (row) => row.reference_number ?? "Not set" },
             { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },
             { key: "updated", header: "Updated", render: (row) => formatDateTime(row.updated_at) },

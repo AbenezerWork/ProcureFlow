@@ -14,7 +14,7 @@ import type { ProcurementRequest } from "@/shared/types/api";
 
 export function NewRFQPage() {
   const tenant = useTenantParams();
-  const { activeOrganization } = useOrganization();
+  const { activeOrganization, isLoading: isLoadingOrganization } = useOrganization();
   const canManage = canManageProcurement(activeOrganization?.role);
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export function NewRFQPage() {
   return (
     <>
       <PageHeader eyebrow="Sourcing" title="New RFQ" description="Create an RFQ from an approved procurement request." />
-      {!canManage ? (
+      {!canManage && !isLoadingOrganization ? (
         <Notice title="RFQ creation unavailable" tone="danger">
           Your current organization role cannot create RFQs.
         </Notice>

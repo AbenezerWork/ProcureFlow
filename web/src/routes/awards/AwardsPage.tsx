@@ -13,7 +13,7 @@ import { canManageProcurement } from "@/shared/lib/permissions";
 import type { RFQ } from "@/shared/types/api";
 
 export function AwardsPage() {
-  const { activeOrganization } = useOrganization();
+  const { activeOrganization, isLoading: isLoadingOrganization } = useOrganization();
   const canManage = canManageProcurement(activeOrganization?.role);
   const loader = useMemo(
     () => async (token: string, organizationId: string) =>
@@ -31,7 +31,7 @@ export function AwardsPage() {
         description="Award records are created from submitted quotations on eligible RFQs."
       />
 
-      {!canManage ? (
+      {!canManage && !isLoadingOrganization ? (
         <Notice title="Awards unavailable" tone="danger">
           Your current organization role cannot manage awards.
         </Notice>
@@ -44,11 +44,13 @@ export function AwardsPage() {
           <span>{isLoading ? "Loading" : `${awardedRFQs.length} awarded`}</span>
         </div>
         <DataTable
+          label="Awarded RFQs"
+          isLoading={isLoading}
           rows={awardedRFQs}
           getRowKey={(row) => row.id}
           emptyLabel="No RFQs have been awarded yet."
           columns={[
-            { key: "title", header: "RFQ", render: (row) => <Link to={`/app/rfqs/${row.id}/award`}>{row.title}</Link> },
+            { key: "title", header: "RFQ", render: (row) => <Link viewTransition to={`/app/rfqs/${row.id}/award`}>{row.title}</Link> },
             { key: "reference", header: "Reference", render: (row) => row.reference_number ?? "Not set" },
             { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },
             { key: "updated", header: "Updated", render: (row) => formatDateTime(row.updated_at) },

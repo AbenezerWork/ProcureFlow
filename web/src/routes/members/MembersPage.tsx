@@ -16,7 +16,7 @@ import type { OrganizationMember } from "@/shared/types/api";
 
 export function MembersPage() {
   const { token } = useAuth();
-  const { activeOrganization, activeOrganizationId } = useOrganization();
+  const { activeOrganization, activeOrganizationId, isLoading: isLoadingOrganization } = useOrganization();
   const canManageMembers = canManageOrganization(activeOrganization?.role);
   const loader = useMemo(
     () => async (token: string, organizationId: string) =>
@@ -72,7 +72,7 @@ export function MembersPage() {
 
       {error ? <Notice title="Unable to load members" tone="danger">{error}</Notice> : null}
       {actionError ? <Notice title="Membership action failed" tone="danger">{actionError}</Notice> : null}
-      {!canManageMembers ? (
+      {!canManageMembers && !isLoadingOrganization ? (
         <Notice title="Members unavailable" tone="danger">
           Your current organization role cannot manage memberships.
         </Notice>
@@ -85,6 +85,8 @@ export function MembersPage() {
             <span>{isLoading ? "Loading" : `${members.length} members`}</span>
           </div>
           <DataTable
+            label="Memberships"
+            isLoading={isLoading}
             rows={members}
             getRowKey={(row) => row.membership.id}
             emptyLabel="No members are visible for this organization."

@@ -16,7 +16,7 @@ import type { Award, QuotationComparisonSummary } from "@/shared/types/api";
 export function AwardDetailPage() {
   const { rfqId = "" } = useParams();
   const tenant = useTenantParams();
-  const { activeOrganization } = useOrganization();
+  const { activeOrganization, isLoading: isLoadingOrganization } = useOrganization();
   const canManage = canManageProcurement(activeOrganization?.role);
   const [award, setAward] = useState<Award | null>(null);
   const [quotations, setQuotations] = useState<QuotationComparisonSummary[]>([]);
@@ -72,7 +72,7 @@ export function AwardDetailPage() {
         title="RFQ award"
         description={award ? `Awarded ${formatDateTime(award.awarded_at)}` : "Create or review the award decision for this RFQ."}
       />
-      {!canManage ? (
+      {!canManage && !isLoadingOrganization ? (
         <Notice title="Awards unavailable" tone="danger">
           Your current organization role cannot create or review awards.
         </Notice>
@@ -119,6 +119,7 @@ export function AwardDetailPage() {
           <h2>Eligible quotations</h2>
         </div>
         <DataTable
+          label="Eligible quotations"
           rows={quotations}
           getRowKey={(row) => row.quotation_id}
           emptyLabel="No submitted quotations are available."

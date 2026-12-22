@@ -34,6 +34,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     window.localStorage.getItem(activeOrganizationStorageKey),
   );
   const [isLoading, setIsLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const selectOrganization = useCallback((organizationId: ID) => {
@@ -80,6 +81,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       setError(err instanceof Error ? err.message : "Unable to load organizations");
     } finally {
       setIsLoading(false);
+      setHasLoaded(true);
     }
   }, [token]);
 
@@ -99,6 +101,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     if (isAuthenticated) {
       void refreshOrganizations();
     } else {
+      setHasLoaded(false);
       setOrganizations([]);
       setActiveOrganizationId(null);
       window.localStorage.removeItem(activeOrganizationStorageKey);
@@ -117,7 +120,8 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       organizations,
       activeOrganization,
       activeOrganizationId: activeOrganization?.organization.id ?? null,
-      isLoading,
+      // Signed in but not fetched yet counts as loading, so pages never flash an empty state.
+      isLoading: isLoading || (isAuthenticated && !hasLoaded),
       error,
       refreshOrganizations,
       selectOrganization,
@@ -127,6 +131,8 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       activeOrganization,
       createOrganization,
       error,
+      hasLoaded,
+      isAuthenticated,
       isLoading,
       organizations,
       refreshOrganizations,
